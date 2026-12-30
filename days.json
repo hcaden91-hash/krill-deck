@@ -1,4 +1,13 @@
 {
+"2026-12-30": [
+ {"p":"Name a movie genre","k":["Ramen Western"],"d":["Ablenkungsfilm","Abortion documentary","Abstract documentary","Accented cinema","Action comedy-drama","Action epic","Action noir","Actor documentary"]},
+ {"p":"Name a fruit or vegetable that’s red or purple on the outside","k":["Fish pepper"],"d":["Acai","Aleppo pepper","Anjou pear","Baby Pepper","Bartlett pear","Big Beef tomato","Bing cherry","Black cherry"]},
+ {"p":"Name a city or town that starts with S (10,000+ residents)","k":["Spa"],"d":["El Shorouk","S. Kodikulam","S.B.K.","S'ang Phnum","Sa Bình","Sa El Hagar","Sa Kaeo","Sa Khwan"]},
+ {"p":"Name a job where you check people’s IDs","k":["Speakeasy doorman"],"d":["Aadhaar enrolment operator","Aadhaar quality check operator","Abdominal sonographer","Aboriginal community police officer","Absentee ballot clerk","Access authorization specialist","Access to information officer","Account adjuster"]},
+ {"p":"Name a movie starring Ryan Reynolds, Ryan Gosling, Tom Cruise, Tom Holland, Jennifer Lawrence, or Jennifer Aniston","k":["Camp Cucamonga"],"d":["A Beautiful Planet","All Good Things","Boltneck","Chaos Theory","Criminal","Dick","Dream for an Insomniac","Endless Love"]},
+ {"p":"Name something designed for people to lie down on","k":["Portaledge"],"d":["Aap","Ab roller cradle","Activator table","Acupuncture table","Adult changing table","Aerial net","Agrippina","Air bubble lounger"]},
+ {"p":"Name a landlocked country, state, province, or territory","k":["Highland Papua"],"d":["Abancay","Abia","Acobamba","Acre","Adıyaman","Afar","Ağrı","Agusan del Sur"]}
+],
 "2026-12-29": [
  {"p":"Name something that gives off light without electricity","k":["Adhesive tape"],"d":["Aarti","Alcohol flame","Andromeda Galaxy","Barbecue pit","Bermuda fireworm","Big Dipper","Bioluminescent insect","Blowtorch","Bottle rocket","Bunsen burner","1 Aquarii","1 Canis Minorids","1 Ceti","1 kg anti-personnel bomb","1 Lyncis","1 Sagittae"]},
  {"p":"Name an international brand based in Europe","k":["Caran d'Ache"],"d":["A. Lange & Söhne","AB InBev","ABN AMRO","Accor","Action","Aero","Agent Provocateur","Air Europa"]},
