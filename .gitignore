@@ -1,0 +1,5 @@
+panel/notes.json
+host/source.txt
+host/*.sh
+*.pem
+*.zip

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Krill Deck</title>
+<meta name="description" content="Today's Krillion winners and a searchable book of past prompts, for your phone.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#151718" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e9ebea" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="panel/icon48.png">
+<link rel="apple-touch-icon" href="icon180.png">
+<link rel="stylesheet" href="phone.css">
+<script src="panel/book.js" defer></script>
+<script src="phone.js" defer></script>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 200 130" aria-hidden="true"><use href="#kr"/></svg>
+  <div><h1>Krill Deck</h1><p id="day">Today’s answers</p></div>
+  <nav aria-label="Pages"><button data-v="today">Today</button><button data-v="book">Book</button></nav>
+</header>
+<main>
+  <section id="today"></section>
+  <section id="book" hidden>
+    <div class="find"><input id="q" type="search" placeholder="Type or paste a prompt" aria-label="Search the answer book" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+    <p id="count"></p><div id="hits"></div>
+  </section>
+  <p class="from">Answers come from <a href="https://minutecryptic.today/krillion-answers">minutecryptic.today</a> and <a href="https://krillionanswersguide.com/">krillionanswersguide.com</a>. Not made by or connected to Krillion.</p>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kr" viewBox="0 0 200 130"><g fill="none" stroke="none">
+  <path d="M168 40C150 14 104 10 74 30 48 47 38 72 22 92l-14 2 10 6-8 14 16-6 4 14 9-18C58 92 74 74 98 68c26-6 52 0 66-8 8-5 9-13 4-20Z" fill="currentColor"/>
+  <path d="M128 18c-6 14-6 32 0 47M106 18c-5 14-4 32 3 48M85 25c-3 14 0 29 9 43M67 36c0 13 5 25 14 38M52 53c2 11 8 20 17 29" stroke="#33080f" stroke-opacity=".25" stroke-width="3"/>
+  <path d="M150 66c2 10-2 18-8 24M138 68c2 11-3 20-10 26M125 68c1 12-4 21-12 27M112 68c0 12-6 20-14 25M98 71c-1 10-6 17-13 22" stroke="currentColor" stroke-width="4"/>
+  <path d="M170 42c12-8 20-20 24-36M172 48c12-2 20-8 27-16" stroke="currentColor" stroke-width="3"/>
+  <circle cx="157" cy="40" r="6" fill="#33080f"/><circle cx="159" cy="38" r="2" fill="#fff"/></g></symbol></svg>
+</body>
+</html>

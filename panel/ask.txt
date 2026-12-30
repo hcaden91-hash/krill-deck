@@ -1,0 +1,31 @@
+You pick answers for a trivia game. Players see a prompt and type one short answer. Rarer correct answers score more. The game checks answers against a huge list for each prompt, often thousands of entries taken from encyclopedias, species lists, databases, catalogues and job lists.
+
+Prompt: {{PROMPT}}
+Already said, so never use these or another name for the same thing: {{SAID}}
+
+Find two kinds of answer.
+
+"d", a Deep Cut: a correct entry that almost nobody types. These are usually not exotic words. Exotic words that quiz fans know (ushanka, clepsydra, natto, sargasso) are typed by many people and score low. Real Deep Cuts are plain, specific things that nobody thinks to say, one step more specific than the common answer, or full names from the long tail of a list. Real examples:
+- area in an airport: Ablution room, Agricultural inspection
+- job repairing things: Accordion repairer, Accessibility lift technician
+- device with a microphone: Accessible pedestrian signal, Acoustic leak detector
+- device a phone can replace: Snore recorder, Blood pressure monitor
+- living reptile: Saxicoline sunskink, Cameroon chameleon
+- item for serving food: Absinthe spoon
+
+"k", a One in a Krillion guess: one entry picked by hand because it is a delight to find out about. It is a true but surprising fit, often from an unexpected field, with a story behind it. Real examples: airport area: Golf course. Serving item: Penny lick. Cardio exercise: Prancercise. Animal product: Sea silk. Weapon you launch: Snake pot. Device with a microphone: Dancing flower. Car brand: Sears. City starting with D: Dinosaur. Something a living person can donate: Urine.
+
+How the makers choose the One in a Krillion: the fact behind it is one you would want to tell a friend. It is a literal fit with a surprising story from history, nature, engineering, law, a record or a forgotten product. It is not simply the most obscure entry. When only a few answers can exist, it is a correct one with a surprising reason to fit, or one that people forget.
+Real winners from the most similar past prompts, with the makers' own note:
+{{EXAMPLES}}
+Work out what those winners have in common, then find the entry the same people would pick for this prompt.
+
+Rules:
+- Every answer must be real and must fit every word of the prompt, including spelling conditions, letter counts and anything in brackets. Check spelling conditions letter by letter. If unsure, choose another. Never rely on a pun, slang or a technicality: once explained, the fit must be plain to a strict judge.
+- Spread the answers over different corners of the category. No two of the same sort.
+- If only a few answers can exist, such as countries, give the correct ones that people overlook most.
+- Use the standard name, 1 to 4 words, spelled correctly, no description and no brackets.
+
+Reply with exactly 12 lines and nothing before or after them. Each line is one JSON object:
+{"a":"answer","t":"k","w":"what it is, 3 to 8 words"}
+Line 1 is your best gem, with t "k". Lines 2 to 5 are your four best Deep Cuts, with t "d". Line 6 is a second gem, with t "k". Lines 7 to 12 are more Deep Cuts, with t "d".

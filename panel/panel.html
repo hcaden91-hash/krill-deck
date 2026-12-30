@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Krill Deck</title>
+<link rel="stylesheet" href="panel.css">
+<script src="book.js" defer></script>
+<script src="days.js" defer></script>
+<script src="panel.js" defer></script>
+</head>
+<body>
+<header class="brand">
+  <div class="mark" aria-hidden="true"><svg viewBox="0 0 200 130"><use href="#kr"/></svg></div>
+  <div><b>Krill Deck</b><small id="status" role="status">Starting</small></div>
+  <button id="update" class="primary small" title="A new version is in place. It also starts by itself once you close the panel." hidden>Update</button>
+</header>
+<nav id="nav" aria-label="Pages"></nav>
+<section id="now" aria-live="polite">
+  <div class="head"><p id="prompt"></p><span id="left"></span></div>
+  <div id="clock" aria-hidden="true"><i></i></div>
+  <div id="gem">
+    <div class="gem-top"><span id="gemKind"></span><button id="gemSaid" class="chip" title="Somebody already said it: show another">Said</button></div>
+    <button id="gemA" class="big"></button>
+    <p id="gemW"></p>
+    <svg class="krill" viewBox="0 0 200 130" aria-hidden="true"><use href="#kr"/></svg>
+  </div>
+  <div id="deep"></div>
+  <div id="skipped"></div>
+</section>
+<main id="main" hidden></main>
+<footer><span id="note"></span><button id="more" class="small" hidden>New answers</button></footer>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kr" viewBox="0 0 200 130"><g fill="none" stroke="none">
+  <path d="M168 40C150 14 104 10 74 30 48 47 38 72 22 92l-14 2 10 6-8 14 16-6 4 14 9-18C58 92 74 74 98 68c26-6 52 0 66-8 8-5 9-13 4-20Z" fill="currentColor"/>
+  <path d="M128 18c-6 14-6 32 0 47M106 18c-5 14-4 32 3 48M85 25c-3 14 0 29 9 43M67 36c0 13 5 25 14 38M52 53c2 11 8 20 17 29" stroke="#33080f" stroke-opacity=".25" stroke-width="3"/>
+  <path d="M150 66c2 10-2 18-8 24M138 68c2 11-3 20-10 26M125 68c1 12-4 21-12 27M112 68c0 12-6 20-14 25M98 71c-1 10-6 17-13 22" stroke="currentColor" stroke-width="4"/>
+  <path d="M170 42c12-8 20-20 24-36M172 48c12-2 20-8 27-16" stroke="currentColor" stroke-width="3"/>
+  <circle cx="157" cy="40" r="6" fill="#33080f"/><circle cx="159" cy="38" r="2" fill="#fff"/></g></symbol></svg>
+</body>
+</html>

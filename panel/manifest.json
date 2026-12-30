@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Krill Deck",
+  "version": "4.0.1",
+  "description": "Krillion's answers in a panel beside the game, in your own browser.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn7yFI9srvRmYfhU17mkcYDcf1cKOtUlkmpS2QD5AUd4br/oa//KGIst1PIUBcueTmW+r6ITt6kYZ5IxRygvLgzJPqmK4OmAF2WllEVIjmHpOcXYBKM84zBcKqa9sMuFwS2/S1ZdDePryljmLoAdGuaCQGaqo8zd3JY30AB9XsYjgLJb7PEV7F3NoqYuf1rPPNF5y8s4AAvbF4ytOqZekvPVQjTuR71/oqbulgUuKeiOWhDUdktfJUxjUVKmB4fXRDD4rpA6s9mmhYIJMMRSe/yZgm2Y6nqtzmyMKTnVvdYsABel8OHaU/nUDXfOeTu3rbJsrH24kae5TVxIlDOYl0QIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://krillion.io/*",
+    "https://www.krillion.io/*",
+    "https://minutecryptic.today/*",
+    "https://krillionanswersguide.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://krillion.io/*",
+        "https://www.krillion.io/*"
+      ],
+      "js": [
+        "reader.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "Open Krill Deck",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}
