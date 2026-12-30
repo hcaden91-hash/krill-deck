@@ -18,7 +18,7 @@ let around = [] // the prompts that are likely now: today's, and those of the da
 const today = () => days[dayET()] || []
 function fillBook () { B.load([...base, ...Object.entries(days).flatMap(([d, l]) => l.map(b => ({ ...b, t: numberOf(d) })))]); likely(now.t) }
 function likely (t) { const n = numberOf(dayET()); around = B.all().filter(e => e.t === n || (t >= 0 && e.t === t)) }
-const known = (text, typing) => B.find(text) || (typing ? B.soon(around, text) : B.among(around, text))
+const known = (text, typing) => B.find(text) || (typing ? B.soon(around, text) : B.among(around, text) || KrillRules.reword(text, B.all()))
 async function getDays (force) {
   const day = dayET(); if (fetching || (days[day] && !force) || (!force && Date.now() - tried < 3 * 60e3)) return
   fetching = true; tried = Date.now()
@@ -44,7 +44,7 @@ function start (text, b, since = Date.now()) {
   stopClaude(); if (now.prompt && !past.includes(now)) { past.push(now); if (past.length > 20) past.shift() }
   const old = !b && past.find(p => key(p.prompt) === key(text)); /* Claude's answers are kept, but it's a new round */ if (old) { now = old; now.since = since; now.put = ''; now.inBox = false; now.said = new Map() } else {
     now = { ...blank(), prompt: text, since, from: b ? 'book' : 'new' }
-    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map((a, i) => ({ a, t: 'k', w: i ? 'Listed as the winner elsewhere' : b.n || '' })), ...b.d.map(a => ({ a, t: 'd', w: '' }))]; if (now.pool.length < 6) { const have = new Set(now.pool.map(x => norm(x.a))); now.pool.push(...(KrillRules.solve(b.p) || []).filter(a => !have.has(norm(a))).map(a => ({ a, t: 'd', w: '', calc: true }))) } likely(now.t) }
+    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map((a, i) => ({ a, t: 'k', w: i ? 'Listed as the winner elsewhere' : b.n || '' })), ...B.plainFirst(b.d).map(a => ({ a, t: 'd', w: '' }))]; if (now.pool.length < 6) { const have = new Set(now.pool.map(x => norm(x.a))); now.pool.push(...(KrillRules.solve(b.p) || []).filter(a => !have.has(norm(a))).map(a => ({ a, t: 'd', w: '', calc: true }))) } likely(now.t) }
   }
   if (now.from === 'new' && !now.pool.length) { now.pool = (KrillRules.solve(text) || []).map(a => ({ a, t: 'd', w: '', calc: true })) } // checked against every part of the prompt, or nothing
   say(''); scan(); if (now.from === 'new' && !now.pool.length) askClaude()

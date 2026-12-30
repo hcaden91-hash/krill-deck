@@ -17,7 +17,7 @@ async function copy (text, card) {
 function card (b, i) {
   const c = el('article', {}, el('p', { className: 'q' }, i != null && el('b', {}, `${i + 1}.`), ' ' + b.p))
   c.append(b.k[0] ? el('button', { className: 'win', onclick: () => copy(b.k[0], i != null && c) }, el('span', {}, b.k[0]), el('small', {}, 'Copy')) : el('div', { className: 'win none' }, 'No winner is listed for this one'))
-  const more = [...b.k.slice(1), ...b.d.slice(0, i != null ? 5 : b.k.length ? 4 : 12)]; if (more.length) c.append(el('div', { className: 'deep' }, more.map(d => el('button', { onclick: () => copy(d) }, d))))
+  const more = [...b.k.slice(1), ...B.plainFirst(b.d).slice(0, i != null ? 5 : b.k.length ? 4 : 12)]; if (more.length) c.append(el('div', { className: 'deep' }, more.map(d => el('button', { onclick: () => copy(d) }, d))))
   return c
 }
 function drawToday () {

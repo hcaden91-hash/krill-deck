@@ -20,7 +20,7 @@ const KrillDays = (() => {
       const at = t => { for (let k = j; k < e; k++) if (L[k] === t && L[k + 1] === 'pts') return k; return e }
       const gem = L.slice(at('100'), at('85')); const k = gem.filter((_x, q) => gem[q - 1] === 'Copy'); const f = gem.find(x => x.startsWith('Featured note: '))
       const tier = (a, b) => L.slice(at(a) + 7, at(b)).filter(x => easy(x) && !k.includes(x)); const deep = tier('85', '60'); const word = deep.filter(x => /^\p{L}/u.test(x))
-      const d = some(word, 16); for (const more of [deep.filter(x => !word.includes(x)), tier('60', '30'), tier('30', '10')]) if (d.length < 8) d.push(...some(more, 8 - d.length))
+      const d = some(word, 16); if (d.length < 8) d.push(...some(tier('60', '30').filter(x => /^\p{L}/u.test(x)), 10 - d.length)); if (d.length < 12) d.push(...some(deep.filter(x => !word.includes(x)), 14 - d.length)); if (d.length < 8) d.push(...some(tier('30', '10'), 8 - d.length)) // names first, "1 Ceti" after them
       if (/^Name /i.test(L[j]) && (k.length || d.length)) out.push({ p: L[j], k, n: f ? f.slice(15, 185) : '', d })
     }
     return out

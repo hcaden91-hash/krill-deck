@@ -59,6 +59,7 @@ const KrillBook = (() => {
     return list.map(r => `- ${r.p.replace(/^Name /, '')} => ${r.k[0]}${r.n ? ` (${r.n})` : ''}${r.d.length ? ` | Deep Cuts: ${r.d.slice(0, 3).join(', ')}` : ''}`).join('\n')
   }
   // Which of these answers can be read on the page? texts: short pieces of text. Whole words only, and not inside a long sentence.
+  const plainFirst = l => [...l].sort((a, b) => /^\W*\d/.test(a) - /^\W*\d/.test(b)) // "1 Aquarii" is right, but not what you want to see first
   function onPage (answers, texts, prompt) {
     const own = norm(prompt); const T = texts.map(norm).filter(t => t && !(t.length > 5 && own.includes(t))).map(t => [` ${t} `, t.split(' ').length]); const out = []
     for (const a of answers) { const n = norm(a); if (n.length < 2) continue; const len = n.split(' ').length; const forms = [n, n + 's', n.replace(/s$/, '')].filter(f => f.length > 1).map(f => ` ${f} `); if (T.some(([t, w]) => w <= len + 3 && forms.some(f => t.includes(f)))) out.push(a) }
@@ -70,6 +71,6 @@ const KrillBook = (() => {
     for (const l of String(text || '').split('\n')) { const m = /\{.*\}/.exec(l); if (!m) continue; let o; try { o = JSON.parse(m[0]) } catch { continue } const a = typeof o.a === 'string' ? o.a.trim() : ''; const n = norm(a); if (n && a.length < 80 && !seen.has(n)) { seen.add(n); out.push({ a, t: o.t === 'k' ? 'k' : 'd', w: typeof o.w === 'string' ? o.w.trim().slice(0, 120) : '' }) } }
     return out
   }
-  return { norm, key, load, find, among, soon, lead, choose, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
+  return { norm, key, load, find, among, soon, lead, choose, similar, examples, plainFirst, onPage, parse, size: () => rows.length, all: () => rows }
 })()
 if (typeof module !== 'undefined') module.exports = KrillBook

@@ -49,5 +49,20 @@ rules = open('panel/rules.js').read().replace("'use strict'\n", '', 1); rules = 
 bank = ',\n'.join(json.dumps(b, ensure_ascii=False, separators=(',', ':')) for b in json.load(open('panel/bank.json')))
 over = open('phone/overlay.js').read().replace('KRILL</svg>', re.sub(r'\s*\n\s*', '', krill) + '</svg>')
 open('krill.meta.js', 'w').write(meta)
-open('krill.user.js', 'w').write(meta + "\n;(() => {\n'use strict'\nif (window.top !== window || document.querySelector('krill-deck')) return\n" + book + rules + f'const B = KrillBook; const R = KrillRules; const VERSION = {json.dumps(VERSION)}\n' + look + '\n' + fill + 'const BANK = [\n' + bank + '\n]\n' + over + '})()\n')
+boot = """
+;(async () => {
+'use strict'
+if (window.top !== window || document.querySelector('krill-deck')) return
+// A newer version that was fetched earlier runs in place of this one. When it doesn't start, this one does, and it's thrown away.
+if (!globalThis.krillBoot && typeof GM !== 'undefined' && GM.getValue) {
+  let c = null; try { c = JSON.parse(await GM.getValue('code') || 'null') } catch {}
+  const n = v => v.split('.').reduce((t, x) => t * 1000 + +x, 0)
+  if (c && n(c.v) > n('VERSION')) {
+    globalThis.krillBoot = true; try { Function('GM', c.t)(GM) } catch {}
+    await new Promise(done => setTimeout(done, 2500)); if (document.querySelector('krill-deck')) return
+    try { await GM.setValue('code', '') } catch {}
+  }
+}
+""".replace('VERSION', VERSION)
+open('krill.user.js', 'w').write(meta + boot + book + rules + f'const B = KrillBook; const R = KrillRules; const VERSION = {json.dumps(VERSION)}\n' + look + '\n' + fill + 'const BANK = [\n' + bank + '\n]\n' + over + '})()\n// krill-deck end\n')
 print('phone version', VERSION, os.path.getsize('krill.user.js') // 1024, 'KB')
