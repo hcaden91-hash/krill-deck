@@ -1,8 +1,9 @@
 /* Krill Deck inside the game's own page, for a phone: a small bar with the answers, which stays above the keyboard. */
 const LIVE = 'https://raw.githubusercontent.com/hcaden91-hash/krill-deck/main/days.json'
 const gm = typeof GM === 'undefined' ? {} : GM
-const get = async (k, or) => { try { return (await gm.getValue(k)) ?? or } catch { return or } }; const put = (k, v) => { try { gm.setValue(k, v) } catch {} }
+const get = async (k, or) => { try { return (await gm.getValue(k)) ?? or } catch { return or } }; const put = (k, v) => { try { gm.setValue(k, v)?.catch?.(() => {}) } catch {} }
 const load = async url => { try { const r = await gm.xmlHttpRequest({ method: 'GET', url, timeout: 12000 }); if (r.status === 200) return r.responseText } catch {} return fetch(url).then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))) }
+const FACTS = 'https://raw.githubusercontent.com/hcaden91-hash/krill-deck/main/panel/facts.json'
 const { norm, key } = B
 const dayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 const numberOf = day => Math.round((Date.parse(day) - Date.parse('2026-07-16')) / 864e5)
@@ -15,12 +16,40 @@ async function getDays () {
 }
 
 /* ---- the prompt you're on ---- */
+// Facts for prompts that aren't in the book. They're big, so they're kept on the phone and looked for again after a few hours. New ones come without installing anything.
+let factsIn = false; let factsTried = 0
+async function getFacts () {
+  if (Date.now() - factsTried < 60e3) return; factsTried = Date.now()
+  const use = t => { R.load(JSON.parse(t)); factsIn = true; if (now.prompt && !now.pool.length) start(now.prompt, null); else { if (now.book) more(now.prompt); render() } }
+  if (!factsIn) { try { const t = await get('facts', ''); if (t) use(t) } catch {} }
+  if (factsIn && Date.now() - +(await get('factsAt', 0)) < 6 * 36e5) { factsTried = Date.now() + 36e5; return }
+  try { const t = await load(FACTS + '?t=' + Math.floor(Date.now() / 6e5)); JSON.parse(t); use(t); put('facts', t); put('factsAt', Date.now()); factsTried = Date.now() + 36e5 } catch {}
+}
+// What the game told you: answers it didn't take, and prompts there was nothing for. Kept on the phone.
+let refused = {}; let missed = []
+const miss = text => { if (factsIn && !missed.some(m => key(m) === key(text))) { missed = [...missed, text.slice(0, 160)].slice(-60); put('missed', JSON.stringify(missed)) } }
+function refuse (a) {
+  const k = key(now.prompt); const n = norm(a); if (!n) return; now.said.set(n, a); if (now.put && norm(now.put) === n) { now.put = ''; now.inBox = false }
+  if (!(refused[k] || []).includes(a)) { refused[k] = [...(refused[k] || []), a].slice(-40); const all = Object.keys(refused); if (all.length > 200) delete refused[all[0]]; put('refused', JSON.stringify(refused)) }
+  say(`Not taken: ${a}. Try the next one.`)
+}
+const NO = /\bno echo\b/i; let sending = 0
+function onSend () { // the game answers within a moment: did it say "no echo"?
+  const b = boxes()[0]; const a = (b?.value ?? b?.textContent ?? '').trim(); const at = now; if (!a || a.length > 80 || !now.prompt) return
+  const was = page.texts.some(t => NO.test(t)); const id = ++sending; let gone = !was
+  for (const ms of [250, 500, 900, 1500, 2400, 3500]) setTimeout(() => { if (id !== sending || now !== at) return; let s; try { s = look() } catch { return } const no = s.texts.some(t => NO.test(t)); if (!no) gone = true; else if (gone || ms >= 1500) { sending++; refuse(a) } }, ms)
+}
+addEventListener('keydown', e => { if (e.key === 'Enter') onSend() }, true); addEventListener('submit', onSend, true)
+addEventListener('click', e => { const b = e.target.closest?.('button,[role=button],input[type=submit]'); const box = boxes()[0]; if (!b || !box) return; const r = b.getBoundingClientRect(); const q = box.getBoundingClientRect(); if (r.top < q.bottom + 120 && r.bottom > q.top - 30) onSend() }, true)
+
 const blank = () => ({ prompt: '', pool: [], said: new Map(), t: -1, near: '', book: false, put: '', inBox: false })
 let now = blank(); let page = { texts: [], names: [], box: false, typed: '' }
 const free = () => { const s = new Set(); return now.pool.filter(p => { const n = norm(p.a); return n && !now.said.has(n) && !s.has(n) && s.add(n) }) }
+const more = p => { if (now.pool.length < 6) { const have = new Set(now.pool.map(x => norm(x.a))); now.pool.push(...(R.solve(p) || []).filter(a => !have.has(norm(a))).map(a => ({ a, calc: true }))) } } // a book prompt with few answers
 function start (text, b) {
   note = ''; { now = { ...blank(), prompt: text, book: !!b }; // also when it was here before: that's a new round, and everything can be said again
-    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map(a => ({ a, k: true })), ...b.d.map(a => ({ a }))]; likely(now.t) } else now.pool = B.similar(text, 6).map(e => ({ a: e.k[0], maybe: true })) }
+    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map(a => ({ a, k: true })), ...b.d.map(a => ({ a }))]; more(b.p); likely(now.t) } else { now.pool = (R.solve(text) || []).map(a => ({ a, calc: true })); if (!now.pool.length) miss(text) }
+    for (const a of refused[key(text)] || []) now.said.set(norm(a), a) }
   scan()
 }
 function scan () {
@@ -49,7 +78,7 @@ button{font:inherit;color:inherit;border:0;margin:0;cursor:pointer;-webkit-appea
 .row{display:flex;gap:5px;align-items:stretch}
 #krill{flex:none;width:38px;min-height:40px;border-radius:10px;background:#0d2a35;color:#ff8069;display:grid;place-items:center;touch-action:none}#krill svg{width:28px}
 #strip{flex:1;min-width:0;display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border-radius:10px}#strip::-webkit-scrollbar{display:none}
-#strip button{flex:none;min-height:40px;border-radius:10px;background:#2f3535;padding:0 12px;font-weight:570;white-space:nowrap;touch-action:pan-x}#strip .win{background:#ff8069;color:#33080f;font-size:17px;font-weight:700}#strip .maybe{background:#4a3a36;color:#ffd9d0}#strip p{align-self:center;padding:0 8px;color:#a3aca9;white-space:nowrap}
+#strip button{flex:none;min-height:40px;border-radius:10px;background:#2f3535;padding:0 12px;font-weight:570;white-space:nowrap;touch-action:pan-x}#strip .win{background:#ff8069;color:#33080f;font-size:17px;font-weight:700}#strip .calc{background:#1d4f55;color:#d6fbff;font-size:17px;font-weight:700}#strip p{align-self:center;padding:0 8px;color:#a3aca9;white-space:nowrap}
 #read{display:flex;gap:6px;width:100%;padding:1px 6px 4px;font-size:12px;line-height:1.3;color:#a3aca9;text-align:left;touch-action:manipulation}#read span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#read b{flex:none;font-weight:600;color:#a3b0ff}
 #pick{display:grid;gap:5px;padding:4px 2px 6px;max-height:46vh;overflow-y:auto}#pick p{font-size:13px;color:#a3aca9;padding:2px 6px}#pick button{text-align:left;background:#2f3535;border-radius:10px;min-height:42px;padding:7px 12px;font-size:14px;line-height:1.3;overflow-wrap:anywhere}#pick .send{background:#5469ec;color:#fff;text-align:center;font-weight:600}
 #bar.small{width:50px;margin:0 6px 0 auto}#bar.small #strip,#bar.small #read,#bar.small #pick{display:none}
@@ -69,19 +98,21 @@ function use (p) { if (!p) return; if (fill(p.a)) { now.put = p.a; now.inBox = t
 let note = ''; let noteTimer = null; function say (t) { note = t; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; render() }, 2200); render() }
 function render () {
   const f = free(); const g = f.find(p => p.k) || f[0]; const rest = f.filter(p => p !== g).slice(0, 14)
-  const reads = note || (now.prompt ? (g?.maybe ? 'Not in the book: ' : '') + now.prompt.replace(/^name /i, 'Name ') : days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck')
+  const reads = note || (now.prompt ? (g?.calc ? 'Worked out: ' : !now.pool.length ? 'No answers for: ' : '') + now.prompt.replace(/^name /i, 'Name ') : days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck')
   const s = JSON.stringify([open, reads, g, rest, picking && page.names]); if (s === sig) return; sig = s
   $('bar').className = open ? '' : 'small'; $('read').firstChild.textContent = reads; $('read').lastChild.textContent = note ? '' : picking ? 'Close' : 'Wrong?'
   const old = new Map([...$('strip').querySelectorAll('button')].map(b => [b.className + b.textContent, b]))
   const chip = (p, cls) => { let b = old.get(cls + p.a); if (!b) { b = document.createElement('button'); b.className = cls; b.textContent = p.a; onTap(b, () => use(free().find(x => x.a === p.a))) } return b }
-  const empty = () => { const p = document.createElement('p'); p.textContent = now.prompt ? 'No more answers' : 'Start a dive or a party'; return p }
-  $('strip').replaceChildren(...(g ? [chip(g, g.maybe ? 'maybe' : 'win'), ...rest.map(p => chip(p, ''))] : [empty()]))
+  const empty = () => { const p = document.createElement('p'); p.textContent = !now.prompt ? 'Start a dive or a party' : now.pool.length ? 'No more answers' : factsIn ? 'I don’t know this one. Saved for Claude.' : 'Getting answers…'; return p }
+  $('strip').replaceChildren(...(g ? [chip(g, g.calc ? 'calc' : 'win'), ...rest.map(p => chip(p, ''))] : [empty()]))
   $('pick').hidden = !picking; if (picking) {
     const t = x => { const p = document.createElement('p'); p.textContent = x; return p }; const btn = (x, fn, cls) => { const b = document.createElement('button'); b.textContent = x; if (cls) b.className = cls; onTap(b, fn); return b }
-    $('pick').replaceChildren(t(page.names.length ? 'Which one is the prompt?' : 'I can’t find a prompt on this page.'), ...page.names.slice(0, 6).map(n => btn(n.t.slice(0, 140), () => { picked = n.t; picking = false; now = blank(); last = ''; tick(); render() })), btn('None of these: copy a report for Claude', () => { const r = report(); const done = () => { picking = false; say('Copied. Paste it to Claude.') }; navigator.clipboard?.writeText(r).then(done, () => { const a = document.createElement('textarea'); a.value = r; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); done() }) }, 'send'))
+    $('pick').replaceChildren(t(page.names.length ? 'Which one is the prompt?' : 'I can’t find a prompt on this page.'), ...page.names.slice(0, 6).map(n => btn(n.t.slice(0, 140), () => { picked = n.t; picking = false; now = blank(); last = ''; tick(); render() })), btn('None of these: copy a report for Claude', () => copy(report()), 'send'), ...(missed.length || Object.keys(refused).length ? [btn(`Copy what I got wrong (${missed.length + Object.values(refused).flat().length})`, () => copy(wrong()))] : []))
   }
   position()
 }
+function copy (r) { const done = () => { picking = false; say('Copied. Paste it to Claude.') }; const old = () => { const a = document.createElement('textarea'); a.value = r; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); done() }; if (navigator.clipboard) navigator.clipboard.writeText(r).then(done, old); else old() }
+const wrong = () => ['Krill Deck ' + VERSION, 'No answers for:', ...missed, '', 'Not taken by the game:', ...Object.entries(refused).map(([k, l]) => (B.all().find(e => key(e.p) === k)?.p || k) + ': ' + l.join(', '))].join('\n').slice(0, 9000)
 let picking = false; onTap($('read'), () => { picking = !picking; render() })
 // What the page is made of, for finding out why a prompt isn't read. Only made when you ask for it, and only copied.
 function report () {
@@ -119,8 +150,8 @@ function tick () { waiting = false; busy = Date.now(); let s; try { s = look() }
 const quiet = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 150 }) : fn => setTimeout(fn, 0)
 const soon = () => { if (!waiting && !document.hidden) { waiting = true; setTimeout(() => quiet(tick), Math.max(20, busy + 140 - Date.now())) } }
 ;(async () => {
-  document.documentElement.append(host); spot = +(await get('spot', 1)); try { days = JSON.parse(await get('days', '{}')) } catch {}
-  days = Object.fromEntries(Object.entries(days).sort(([a], [b]) => b.localeCompare(a)).slice(0, 40)); fillBook(); render(); getDays(); soon()
+  document.documentElement.append(host); spot = +(await get('spot', 1)); try { days = JSON.parse(await get('days', '{}')) } catch {} try { refused = JSON.parse(await get('refused', '{}')); missed = JSON.parse(await get('missed', '[]')) } catch {}
+  days = Object.fromEntries(Object.entries(days).sort(([a], [b]) => b.localeCompare(a)).slice(0, 40)); fillBook(); render(); getDays(); getFacts(); soon()
   new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'disabled'] })
-  setInterval(() => { soon(); getDays(); if (!host.isConnected) document.documentElement.append(host) }, 1000); document.addEventListener('visibilitychange', soon)
+  setInterval(() => { soon(); getDays(); getFacts(); if (!host.isConnected) document.documentElement.append(host) }, 1000); document.addEventListener('visibilitychange', soon)
 })()

@@ -45,8 +45,9 @@ meta = f'''// ==UserScript==
 reader = open('panel/reader.js').read(); look = reader[reader.index('const SKIP'):reader.index('const send =')]; fill = reader[reader.index('function fill'):reader.index('chrome.runtime.onMessage')]
 book = open('panel/book.js').read().replace("'use strict'\n", '', 1); book = book[:book.index('if (typeof module')]
 krill = re.search(r'<symbol id="kr"[^>]*>([\s\S]*?)</symbol>', open('panel/panel.html').read()).group(1)
+rules = open('panel/rules.js').read().replace("'use strict'\n", '', 1); rules = rules[:rules.index('if (typeof module')]
 bank = ',\n'.join(json.dumps(b, ensure_ascii=False, separators=(',', ':')) for b in json.load(open('panel/bank.json')))
 over = open('phone/overlay.js').read().replace('KRILL</svg>', re.sub(r'\s*\n\s*', '', krill) + '</svg>')
 open('krill.meta.js', 'w').write(meta)
-open('krill.user.js', 'w').write(meta + "\n;(() => {\n'use strict'\nif (window.top !== window || document.querySelector('krill-deck')) return\n" + book + f'const B = KrillBook; const VERSION = {json.dumps(VERSION)}\n' + look + '\n' + fill + 'const BANK = [\n' + bank + '\n]\n' + over + '})()\n')
+open('krill.user.js', 'w').write(meta + "\n;(() => {\n'use strict'\nif (window.top !== window || document.querySelector('krill-deck')) return\n" + book + rules + f'const B = KrillBook; const R = KrillRules; const VERSION = {json.dumps(VERSION)}\n' + look + '\n' + fill + 'const BANK = [\n' + bank + '\n]\n' + over + '})()\n')
 print('phone version', VERSION, os.path.getsize('krill.user.js') // 1024, 'KB')

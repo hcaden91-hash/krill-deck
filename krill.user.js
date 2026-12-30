@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Krill Deck
 // @description  Answers for Krillion prompts, inside the game's page
-// @version      1.0.2
+// @version      1.0.3
 // @author       Krill Deck
 // @match        https://krillion.io/*
 // @match        https://www.krillion.io/*
@@ -91,7 +91,129 @@ const KrillBook = (() => {
   }
   return { norm, key, load, find, among, soon, lead, choose, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
 })()
-const B = KrillBook; const VERSION = "1.0.2"
+/* For a prompt that isn't in the book: works answers out from facts, and checks each one against every part of the prompt.
+   When there's a part it can't check, it gives nothing. No answer is better than one the game won't take. */
+const KrillRules = (() => {
+  let F = { same: {}, pools: {}, countries: [], elements: [], cities: [], words: [] }; let byName = new Map(); let wordSet = null
+  const plain = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  const az = s => plain(s).toLowerCase().replace(/[^a-z]/g, '')
+  const load = f => {
+    F = { ...F, ...f, elements: (f.elements || []).map(([n, s, pts], i) => ({ n, s, pts, z: i + 1 })), countries: (f.countries || []).map(c => ({ ...c })), cities: (f.cities || []).map(([n, cc, pop, south]) => ({ n, cc, pop, south })) }
+    F.pools = Object.fromEntries(Object.entries(F.pools).map(([k, v]) => [k, typeof v === 'string' ? v.split(';;').flatMap(g => { const i = g.indexOf(':'); return g.slice(i + 1).split('|').map(a => [a, +g.slice(0, i)]) }) : v]))
+    byName = new Map(); for (const c of F.countries) for (const n of [c.n, ...(c.a || [])]) byName.set(az(n), c)
+    if (typeof f.words === 'string') { let last = ''; F.words = f.words.split('\n').map(l => (last = last.slice(0, parseInt(l[0], 36)) + l.slice(1))) } // each word keeps the start it shares with the one before
+    wordSet = new Set(F.words)
+  }
+
+  /* ---- letters: these can be checked on any name ---- */
+  const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
+  const num = s => NUM[s] ?? +String(s).replace(/,/g, ''); const N = '(\\d[\\d,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)'
+  const Q = '["“”\'‘’]?'; const V = /[aeiou]/; const listOf = s => s.toLowerCase().replace(/\b(the|letters?|word|either|both|a|an) (?=["“‘'\w])/g, (m, w) => w === 'a' ? m : '').split(/\s*,\s*(?:or|and)?\s*|\s+(?:or|and)\s+/).map(x => x.replace(/[^a-z]/g, '')).filter(Boolean)
+  const SUBJ = '(?:(?:whose|with an?|with|that has an?|and|and whose|which|that) )?(?:(?:its|the|english|one-word|short|common|full|first) )*(?:names?|titles?|words?|spellings?)?(?: (?:that|which|in english))? ?'
+  const L = `${Q}-?([a-z]+(?:-)?${Q}(?:(?:\\s*,\\s*(?:or |and )?|\\s+(?:or|and)\\s+)(?:the letters? |an? )?${Q}-?[a-z]+-?${Q})*)`
+  const rule = []
+  const add = (rx, make) => rule.push([new RegExp('^' + rx + '(?=$|[ ,.])', 'i'), make])
+  add(SUBJ + '(?:starts?|starting|begins?|beginning) and (?:ends?|ending) with (?:an? )?(vowel|consonant|(?:the )?same letter)', m => /vowel/i.test(m[1]) ? w => V.test(w[0]) && V.test(w.at(-1)) : /cons/i.test(m[1]) ? w => !V.test(w[0]) && !V.test(w.at(-1)) : w => w[0] === w.at(-1))
+  add(SUBJ + '(starts?|starting|begins?|beginning|ends?|ending) (?:with|in|on) (?:an? )?(vowel|consonant)', m => { const v = /vowel/i.test(m[2]); const e = /^end/i.test(m[1]); return w => V.test(e ? w.at(-1) : w[0]) === v })
+  add(SUBJ + `(?:starts?|starting|begins?|beginning) with (?:the )?(?:letters? )?(?:an? )?${L}`, m => { const l = listOf(m[1]); return l.length && (w => l.some(x => w.startsWith(x))) })
+  add(SUBJ + `(?:ends?|ending) (?:in|with|on) (?:the )?(?:letters? )?(?:an? )?${L}(?! (?:sound|letter))`, m => { const l = listOf(m[1]); return l.length && (w => l.some(x => w.endsWith(x) && w.length > x.length)) })
+  add(`(?:(?:with|that has|that have|having) )(?:the letters? |an? )?${Q}([a-z])${Q} (?:anywhere )?in (?:its|the|their) (?:english )?(?:name|title)`, m => w => w.includes(m[1].toLowerCase()))
+  add(`(?:with|that has) both an? ${Q}([a-z])${Q} and an? ${Q}([a-z])${Q} in (?:its|the) (?:english )?name`, m => w => w.includes(m[1].toLowerCase()) && w.includes(m[2].toLowerCase()))
+  add(`(?:with|that has) an? ((?:[a-z], )+(?:or )?[a-z]) in (?:its|the) (?:english )?name`, m => { const l = listOf(m[1].replace(/\ba\b/g, 'a')); return w => l.some(x => w.includes(x)) })
+  add(`without (?:the letter |an? )?${Q}([a-z])${Q} in (?:its|the) (?:english )?name`, m => w => !w.includes(m[1].toLowerCase()))
+  add(`(?:whose (?:english )?name )?(?:contains|containing|that contains|with) (?:the letters? )?${Q}([a-z]{2,})${Q}(?: in (?:its|the) (?:english )?name)?`, m => w => w.includes(m[1].toLowerCase()))
+  add(`(?:whose (?:english )?name )(?:contains|includes) (?:the letters? |an? )?${L}`, m => { const l = listOf(m[1]); return w => l.some(x => w.includes(x)) })
+  add(`(?:whose (?:english )?name (?:has|is|contains) |with |that has )(?:an? |exactly )?${N}[- ]?(?:letters?)(?: (?:in (?:its|the) )?(?:english )?(?:name|long))?`, m => { const n = num(m[1]); return w => w.length === n })
+  add(`(?:whose (?:english )?name (?:has|is) |with |that has )${N} or (more|fewer|less) letters(?: (?:in (?:its|the) (?:english )?name|long))?`, m => { const n = num(m[1]); return /more/i.test(m[2]) ? w => w.length >= n : w => w.length <= n })
+  add(`(?:whose (?:english )?name (?:has|is) |with |that has )(?:at least|over|more than) ${N} letters(?: (?:in (?:its|the) (?:english )?name|long))?`, (m, t) => { const n = num(m[1]) + (/least/i.test(t) ? 0 : 1); return w => w.length >= n })
+  add('(?:with|whose name has) (?:no|zero) repeat(?:ed|ing) letters(?: in (?:its|the) name)?', () => w => new Set(w).size === w.length)
+  add('(?:with|whose name has|whose name contains) (?:an? )?(?:double letters?|two of the same letter in a row)(?: in (?:its|the) name)?', () => w => /(.)\1/.test(w))
+  add(`(?:whose name has|that has|with) an? ${Q}([a-z])${Q} as its (second|third|last) letter`, m => { const i = { second: 1, third: 2, last: -1 }[m[2].toLowerCase()]; return w => w.at(i) === m[1].toLowerCase() })
+  add(`whose (second|third|last) letter is (?:an? )?${Q}([a-z])${Q}`, m => { const i = { second: 1, third: 2, last: -1 }[m[1].toLowerCase()]; return w => w.at(i) === m[2].toLowerCase() })
+  add(`with exactly ${N} ([a-z])[’']?s in its name`, m => { const n = num(m[1]); return w => w.split(m[2].toLowerCase()).length - 1 === n })
+  add(`with ${N} or more ([a-z])[’']?s(?: in its name)?`, m => { const n = num(m[1]); return w => w.split(m[2].toLowerCase()).length - 1 >= n })
+  const words = []
+  words.push([/^(?:besides|other than|except(?: for)?|excluding) (?:an? |the )?([a-z' -]+?(?:(?:,| or| and) (?:an? |the )?[a-z' -]+?)*)$/i, m => { const l = m[1].split(/,| or | and /).map(x => az(x.replace(/^\s*(?:an?|the) /i, ''))).filter(Boolean); return s => !l.some(x => az(s).includes(x)) }])
+  words.push([/^(?:whose name is |with a |with an? )?(?:exactly )?(one|two|three)[- ]words?(?: long| name)?(?=$|[ ,.])/i, m => { const n = num(m[1].toLowerCase()); return s => !s.includes('-') && s.trim().split(/\s+/).length === n }])
+
+  /* ---- countries ---- */
+  const PLACE = { africa: c => c.r === 'Africa', asia: c => c.r === 'Asia', europe: c => c.r === 'Europe', oceania: c => c.r === 'Oceania', 'the americas': c => c.r === 'Americas', 'south america': c => c.s === 'South America', 'north america': c => c.r === 'Americas' && c.s !== 'South America', 'central america': c => c.s === 'Central America', 'the caribbean': c => c.s === 'Caribbean', 'the european union': c => !!c.eu, 'the eu': c => !!c.eu }
+  const land = s => byName.get(az(s.replace(/^the /i, ''))); const landsIn = s => { const l = s.split(/\s*,\s*(?:or |and )?|\s+(?:or|and)\s+/i).filter(Boolean).map(land); return l.length && l.every(Boolean) ? l : null }
+  const C = []; const cadd = (rx, make) => C.push([new RegExp('^' + rx + '(?=$|[ ,.])', 'i'), make]); const NAMES = '((?:the )?[A-Z][\\w.’\'-]*(?:(?: |, | or |, or | and )(?:the |of |and )?[A-Z][\\w.’\'-]*)*)'
+  cadd('(?:that is |which is |that’s |and is )?(?:located )?in (africa|asia|europe|oceania|the americas|south america|north america|central america|the caribbean|the european union|the eu)', m => PLACE[m[1].toLowerCase()])
+  cadd('(?:that (?:is|’s|\'s) )?landlocked', () => c => c.l); cadd('(?:that (?:has|have) a |with a |with )(?:sea |ocean )?coast(?:line)?', () => c => !c.l)
+  cadd('(?:that|which|and) (?:isn[’\']?t|is not) an island(?: (?:nation|country))?', () => c => c.b.length > 0 && !c.i); cadd('(?:that|which) (?:is an island|(?:shares|has) no land borders?)(?: (?:nation|country|with any other country))?', () => c => c.i && !c.b.length)
+  cadd(`(?:that |which )?(?:shares? a land border with|borders?|bordering|with a land border with) ${NAMES}(?: by land)?`, m => { const l = landsIn(m[1]); return l && (c => l.some(x => x.b.includes(c.n))) })
+  const count = '(at least|more than|over|exactly|only|fewer than|less than)? ?' + N
+  cadd(`(?:that |which )?(?:shares? a land border with|borders?) ${count}(?: or two| or (more|fewer))? (?:other )?countr(?:y|ies)(?: by land)?`, (m, t) => { const n = num(m[2].toLowerCase()); const k = (m[1] || '').toLowerCase(); if (/ or two /.test(t)) return c => c.b.length === 1 || c.b.length === 2; return /least/.test(k) || m[3] === 'more' ? c => c.b.length >= n : /more|over/.test(k) ? c => c.b.length > n : /fewer|less/.test(k) ? c => c.b.length < n : m[3] === 'fewer' ? c => c.b.length <= n : c => c.b.length === n })
+  cadd(`(?:that is |that’s |but )?(bigger|larger|smaller) than ${NAMES}`, m => { const x = land(m[2]); const big = !/small/i.test(m[1]); return x && (c => big ? c.k > x.k * 1.06 : c.k < x.k * 0.94) })
+  cadd('(?:,? ?(?:by|in) (?:total |land )?area)', () => () => true)
+  cadd(`(?:with|that has) (more than|over|at least|under|fewer than|less than) ${N} (million|billion)(?: people| inhabitants)?`, m => { const n = num(m[2].toLowerCase()) * (/b/i.test(m[3][0]) ? 1e9 : 1e6); return /more|over|least/i.test(m[1]) ? c => c.p > n * 1.2 : c => c.p && c.p < n * 0.8 })
+  cadd('(?:where|in which) ([a-z]+) is (?:an|the) official language', m => { const l = m[1].toLowerCase(); return F.countries.some(c => c.g.includes(l)) && (c => c.g.includes(l)) })
+  cadd('(?:that|which) uses? the (euro|dollar)(?: as (?:its|a|an) (?:official )?currency)?', m => c => c.m === m[1].toLowerCase())
+
+  const EL = []; const eadd = (rx, make) => EL.push([new RegExp('^' + rx + '(?=$|[ ,.])', 'i'), make])
+  eadd('(?:that is |that’s )?(lighter|heavier) than ([a-z]+)', m => { const x = F.elements.find(e => az(e.n) === az(m[2])); return x && (/light/i.test(m[1]) ? e => e.z < x.z : e => e.z > x.z) })
+  eadd(`(?:whose|with an?) (?:chemical )?symbol (?:is|has|of) (?:only |just |exactly |an? )?${N}[- ]letters?(?: long)?`, m => { const n = num(m[1].toLowerCase()); return e => e.s.length === n })
+  eadd(`whose symbol (?:doesn[’']?t|does not) start with the same letter as its name`, () => e => e.s[0] !== e.n[0])
+  eadd(`with an atomic number (?:of )?(over|above|under|below|greater than|less than) ${N}`, m => { const n = num(m[2]); return /over|above|great/i.test(m[1]) ? e => e.z > n : e => e.z < n })
+
+  const cc = c => c.c; const CT = []; const tadd = (rx, make) => CT.push([new RegExp('^' + rx + '(?=$|[ ,.])', 'i'), make])
+  tadd(`in ${NAMES}`, m => { const l = landsIn(m[1]); return l && (t => l.some(c => cc(c) === t.cc)) })
+  tadd('in (africa|asia|europe|oceania|the americas|south america|north america|central america|the caribbean|the european union|the eu)', m => { const s = new Set(F.countries.filter(PLACE[m[1].toLowerCase()]).map(cc)); return t => s.has(t.cc) })
+  tadd('(south|north) of the equator', m => t => !!t.south === /south/i.test(m[1]))
+  tadd(`with (?:over|more than|at least) ${N}(?: (million|thousand))?(?: people| residents| inhabitants)?`, m => { const n = num(m[1].toLowerCase()) * (/million/i.test(m[2] || '') ? 1e6 : /thousand/i.test(m[2] || '') ? 1e3 : 1); return n >= 1000 && (t => t.pop > n * 1.35) })
+
+  /* ---- reading a prompt: a kind of thing, and what has to be true of it ---- */
+  const ASIDE = /\s*\((?:[^()]*\b(?:count(?:s|ries)?|too|pronunciation|like|by (?:total |land )?area|within city limits|by metro area|towns?|ok|okay|allowed|ignore|only)\b[^()]*|\d\+? ?letters?)\)/gi
+  const RISKY = /\((?:[^()]*\b(?:only|don[’']?t|doesn[’']?t|not|must|ignore|no)\b[^()]*)\)/i
+  function parse (rest, sets) {
+    const tests = []; let t = rest.trim(); let guard = 0
+    while (t && guard++ < 8) {
+      t = t.replace(/^(?:[,.;]\s*|(?:and|but)\s+(?=that|whose|with|which|in|isn|is |bigger|smaller|larger|starts?|ends?))+/i, '').trim(); if (!t || t === '.') break
+      let hit = null; for (const [set, on] of sets) { for (const [rx, make] of set) { const m = rx.exec(t); if (!m) continue; const f = make(m, m[0]); if (f) { hit = [m[0].length, x => f(on(x))]; break } } if (hit) break }
+      if (!hit) return null
+      tests.push(hit[1]); t = t.slice(hit[0]).trim()
+    }
+    return tests
+  }
+  const letters = get => [[rule, x => az(get(x))], [words, x => get(x)]]
+  function solve (text, max = 16) {
+    let s = text.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, ''); if (!/^name (?:an?|the|one|any|some) /i.test(s)) return null
+    if (RISKY.test(s) && !/\([^()]*(?:constituent countries|accessor)[^()]*\)/i.test(s)) return null
+    s = s.replace(ASIDE, '').replace(/^name (?:an?|the|one|any|some) (?:of the )?/i, ''); if (/[()]/.test(s)) return null
+    const pick = (list, name, pts) => { const seen = new Set(); return list.map(x => ({ a: name(x), pts: pts(x) })).filter(x => { const k = az(x.a); return k && !seen.has(k) && seen.add(k) }).sort((a, b) => b.pts - a.pts).slice(0, max).map(x => x.a) }
+    let m
+    facts: {
+    if ((m = /^(landlocked |island |african |asian |european |south american |north american |central american |caribbean )?(?:sovereign |present-day |modern )?(?:country|nation)\b(?: name)?(.*)$/i.exec(s))) {
+      const t = parse(m[2], [[C, x => x], ...letters(x => x.n)]); if (!t || (!t.length && !m[1] && m[2].trim())) break facts
+      const w = (m[1] || '').trim().toLowerCase(); const at = { african: 'africa', asian: 'asia', european: 'europe', 'south american': 'south america', 'north american': 'north america', 'central american': 'central america', caribbean: 'the caribbean' }[w]; if (at) t.push(PLACE[at]); if (/landl/.test(w)) t.push(c => c.l); if (/island/i.test(m[1] || '')) t.push(c => c.i)
+      return pick(F.countries.filter(c => t.every(f => f(c))), c => c.n, c => c.pts)
+    }
+    if ((m = /^(?:national |world |the )?capital(?: city)?(?: of (?:an? )?(.*?)(?:country|nation))?\b(.*)$/i.exec(s)) && !/state|province/i.test(s)) {
+      const adj = (m[1] || '').trim().toLowerCase(); const where = { '': () => true, any: () => true, african: PLACE.africa, asian: PLACE.asia, european: PLACE.europe, 'south american': PLACE['south america'], 'north american': PLACE['north america'] }[adj]; if (!where) break facts
+      const t = parse(m[2], [[C.slice(0, 1), x => x], ...letters(x => x.q)]); if (!t) break facts
+      return pick(F.countries.filter(c => c.q && where(c) && t.every(f => f(c))), c => c.q, c => c.pts)
+    }
+    if ((m = /^(?:chemical )?element\b(.*)$/i.exec(s))) { const t = parse(m[1], [[EL, x => x], ...letters(x => x.n)]); if (t) return pick(F.elements.filter(e => t.every(f => f(e))), e => e.n, e => e.pts) }
+    if ((m = /^(?:city|city or town|town or city|town)\b(.*)$/i.exec(s))) { const t = parse(m[1], [[CT, x => x], ...letters(x => x.n)]); if (!t || !t.length) break facts; const l = F.cities.filter(c => t.every(f => f(c))).sort((a, b) => b.pop - a.pop); const mid = l.slice(Math.min(3, Math.floor(l.length / 5))).slice(0, 48); return pick(spread(mid, max), c => c.n, c => c.pop) }
+    if ((m = /^(?:english |one-word |single )*(compound )?word\b(.*)$/i.exec(s)) && F.words.length) {
+      const rest = m[2].replace(/^ (starting|ending|beginning|containing|with)/i, ' that $1').replace(/that (starting|ending|beginning|containing|with)/i, '$1')
+      const t = parse(rest, [[rule, x => x]]); if (!t || !t.length) break facts; let l = F.words.filter(w => t.every(f => f(w)))
+      if (m[1]) { const q = /[“"‘'-]([a-z]{3,})/i.exec(rest)?.[1].toLowerCase(); if (!q) break facts; l = l.filter(w => { const o = w.startsWith(q) ? w.slice(q.length) : w.slice(0, -q.length); return o.length > 3 && wordSet.has(o) }) }
+      return spread(l.filter(w => w.length > 3), max)
+    }
+    }
+    // Anything else: what the game took before for the same kind of thing, or for a narrower one, checked on its letters.
+    for (const head of heads(s)) { const pool = F.pools[head.key] || F.pools[F.same[head.key]]; if (!pool) continue; const t = parse(head.rest, letters(x => x[0])); if (!t) continue; const one = /^one-word /i.test(s); const l = pool.filter(x => t.every(f => f(x)) && (!one || !/[\s-]/.test(x[0]))); if (l.length) { const rare = l.filter(x => x[1] >= 84); return pick(rare.length > max ? [...rare.filter(x => x[1] > 90).slice(0, 4), ...spread(rare.filter(x => x[1] <= 90), max)] : l, x => x[0], x => x[1]) } }
+    return null
+  }
+  const spread = (l, n) => l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.floor(i * l.length / n)])
+  const kind = s => s.toLowerCase().replace(/^(?:one-word|living|real|real-life|real-world|specific|common|famous|well-known) /, '').replace(/[^a-z0-9àâäçéèêëîïôöùûü]+/g, ' ').trim().replace(/^(?:type|kind|species|breed|variety|style|form) of (?:an? )?/, '').replace(/ (?:species|breed)$/, '')
+  function heads (s) { const w = s.replace(/^one-word /i, '').split(' '); const out = []; for (let i = w.length; i > 0; i--) out.push({ key: kind(w.slice(0, i).join(' ')), rest: w.slice(i).join(' ') }); return out }
+  return { load, solve, kind, az, size: () => ({ countries: F.countries.length, cities: F.cities.length, words: F.words.length, pools: Object.keys(F.pools).length }) }
+})()
+const B = KrillBook; const R = KrillRules; const VERSION = "1.0.3"
 const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|TITLE)$/
 const BOX = 'input:not([type]),input[type=text],input[type=search],textarea,[contenteditable=""],[contenteditable=true]'
 const tidy = s => s.replace(/\s+/g, ' ').trim()
@@ -1562,8 +1684,9 @@ const BANK = [
 /* Krill Deck inside the game's own page, for a phone: a small bar with the answers, which stays above the keyboard. */
 const LIVE = 'https://raw.githubusercontent.com/hcaden91-hash/krill-deck/main/days.json'
 const gm = typeof GM === 'undefined' ? {} : GM
-const get = async (k, or) => { try { return (await gm.getValue(k)) ?? or } catch { return or } }; const put = (k, v) => { try { gm.setValue(k, v) } catch {} }
+const get = async (k, or) => { try { return (await gm.getValue(k)) ?? or } catch { return or } }; const put = (k, v) => { try { gm.setValue(k, v)?.catch?.(() => {}) } catch {} }
 const load = async url => { try { const r = await gm.xmlHttpRequest({ method: 'GET', url, timeout: 12000 }); if (r.status === 200) return r.responseText } catch {} return fetch(url).then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))) }
+const FACTS = 'https://raw.githubusercontent.com/hcaden91-hash/krill-deck/main/panel/facts.json'
 const { norm, key } = B
 const dayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 const numberOf = day => Math.round((Date.parse(day) - Date.parse('2026-07-16')) / 864e5)
@@ -1576,12 +1699,40 @@ async function getDays () {
 }
 
 /* ---- the prompt you're on ---- */
+// Facts for prompts that aren't in the book. They're big, so they're kept on the phone and looked for again after a few hours. New ones come without installing anything.
+let factsIn = false; let factsTried = 0
+async function getFacts () {
+  if (Date.now() - factsTried < 60e3) return; factsTried = Date.now()
+  const use = t => { R.load(JSON.parse(t)); factsIn = true; if (now.prompt && !now.pool.length) start(now.prompt, null); else { if (now.book) more(now.prompt); render() } }
+  if (!factsIn) { try { const t = await get('facts', ''); if (t) use(t) } catch {} }
+  if (factsIn && Date.now() - +(await get('factsAt', 0)) < 6 * 36e5) { factsTried = Date.now() + 36e5; return }
+  try { const t = await load(FACTS + '?t=' + Math.floor(Date.now() / 6e5)); JSON.parse(t); use(t); put('facts', t); put('factsAt', Date.now()); factsTried = Date.now() + 36e5 } catch {}
+}
+// What the game told you: answers it didn't take, and prompts there was nothing for. Kept on the phone.
+let refused = {}; let missed = []
+const miss = text => { if (factsIn && !missed.some(m => key(m) === key(text))) { missed = [...missed, text.slice(0, 160)].slice(-60); put('missed', JSON.stringify(missed)) } }
+function refuse (a) {
+  const k = key(now.prompt); const n = norm(a); if (!n) return; now.said.set(n, a); if (now.put && norm(now.put) === n) { now.put = ''; now.inBox = false }
+  if (!(refused[k] || []).includes(a)) { refused[k] = [...(refused[k] || []), a].slice(-40); const all = Object.keys(refused); if (all.length > 200) delete refused[all[0]]; put('refused', JSON.stringify(refused)) }
+  say(`Not taken: ${a}. Try the next one.`)
+}
+const NO = /\bno echo\b/i; let sending = 0
+function onSend () { // the game answers within a moment: did it say "no echo"?
+  const b = boxes()[0]; const a = (b?.value ?? b?.textContent ?? '').trim(); const at = now; if (!a || a.length > 80 || !now.prompt) return
+  const was = page.texts.some(t => NO.test(t)); const id = ++sending; let gone = !was
+  for (const ms of [250, 500, 900, 1500, 2400, 3500]) setTimeout(() => { if (id !== sending || now !== at) return; let s; try { s = look() } catch { return } const no = s.texts.some(t => NO.test(t)); if (!no) gone = true; else if (gone || ms >= 1500) { sending++; refuse(a) } }, ms)
+}
+addEventListener('keydown', e => { if (e.key === 'Enter') onSend() }, true); addEventListener('submit', onSend, true)
+addEventListener('click', e => { const b = e.target.closest?.('button,[role=button],input[type=submit]'); const box = boxes()[0]; if (!b || !box) return; const r = b.getBoundingClientRect(); const q = box.getBoundingClientRect(); if (r.top < q.bottom + 120 && r.bottom > q.top - 30) onSend() }, true)
+
 const blank = () => ({ prompt: '', pool: [], said: new Map(), t: -1, near: '', book: false, put: '', inBox: false })
 let now = blank(); let page = { texts: [], names: [], box: false, typed: '' }
 const free = () => { const s = new Set(); return now.pool.filter(p => { const n = norm(p.a); return n && !now.said.has(n) && !s.has(n) && s.add(n) }) }
+const more = p => { if (now.pool.length < 6) { const have = new Set(now.pool.map(x => norm(x.a))); now.pool.push(...(R.solve(p) || []).filter(a => !have.has(norm(a))).map(a => ({ a, calc: true }))) } } // a book prompt with few answers
 function start (text, b) {
   note = ''; { now = { ...blank(), prompt: text, book: !!b }; // also when it was here before: that's a new round, and everything can be said again
-    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map(a => ({ a, k: true })), ...b.d.map(a => ({ a }))]; likely(now.t) } else now.pool = B.similar(text, 6).map(e => ({ a: e.k[0], maybe: true })) }
+    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map(a => ({ a, k: true })), ...b.d.map(a => ({ a }))]; more(b.p); likely(now.t) } else { now.pool = (R.solve(text) || []).map(a => ({ a, calc: true })); if (!now.pool.length) miss(text) }
+    for (const a of refused[key(text)] || []) now.said.set(norm(a), a) }
   scan()
 }
 function scan () {
@@ -1610,7 +1761,7 @@ button{font:inherit;color:inherit;border:0;margin:0;cursor:pointer;-webkit-appea
 .row{display:flex;gap:5px;align-items:stretch}
 #krill{flex:none;width:38px;min-height:40px;border-radius:10px;background:#0d2a35;color:#ff8069;display:grid;place-items:center;touch-action:none}#krill svg{width:28px}
 #strip{flex:1;min-width:0;display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border-radius:10px}#strip::-webkit-scrollbar{display:none}
-#strip button{flex:none;min-height:40px;border-radius:10px;background:#2f3535;padding:0 12px;font-weight:570;white-space:nowrap;touch-action:pan-x}#strip .win{background:#ff8069;color:#33080f;font-size:17px;font-weight:700}#strip .maybe{background:#4a3a36;color:#ffd9d0}#strip p{align-self:center;padding:0 8px;color:#a3aca9;white-space:nowrap}
+#strip button{flex:none;min-height:40px;border-radius:10px;background:#2f3535;padding:0 12px;font-weight:570;white-space:nowrap;touch-action:pan-x}#strip .win{background:#ff8069;color:#33080f;font-size:17px;font-weight:700}#strip .calc{background:#1d4f55;color:#d6fbff;font-size:17px;font-weight:700}#strip p{align-self:center;padding:0 8px;color:#a3aca9;white-space:nowrap}
 #read{display:flex;gap:6px;width:100%;padding:1px 6px 4px;font-size:12px;line-height:1.3;color:#a3aca9;text-align:left;touch-action:manipulation}#read span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#read b{flex:none;font-weight:600;color:#a3b0ff}
 #pick{display:grid;gap:5px;padding:4px 2px 6px;max-height:46vh;overflow-y:auto}#pick p{font-size:13px;color:#a3aca9;padding:2px 6px}#pick button{text-align:left;background:#2f3535;border-radius:10px;min-height:42px;padding:7px 12px;font-size:14px;line-height:1.3;overflow-wrap:anywhere}#pick .send{background:#5469ec;color:#fff;text-align:center;font-weight:600}
 #bar.small{width:50px;margin:0 6px 0 auto}#bar.small #strip,#bar.small #read,#bar.small #pick{display:none}
@@ -1630,19 +1781,21 @@ function use (p) { if (!p) return; if (fill(p.a)) { now.put = p.a; now.inBox = t
 let note = ''; let noteTimer = null; function say (t) { note = t; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; render() }, 2200); render() }
 function render () {
   const f = free(); const g = f.find(p => p.k) || f[0]; const rest = f.filter(p => p !== g).slice(0, 14)
-  const reads = note || (now.prompt ? (g?.maybe ? 'Not in the book: ' : '') + now.prompt.replace(/^name /i, 'Name ') : days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck')
+  const reads = note || (now.prompt ? (g?.calc ? 'Worked out: ' : !now.pool.length ? 'No answers for: ' : '') + now.prompt.replace(/^name /i, 'Name ') : days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck')
   const s = JSON.stringify([open, reads, g, rest, picking && page.names]); if (s === sig) return; sig = s
   $('bar').className = open ? '' : 'small'; $('read').firstChild.textContent = reads; $('read').lastChild.textContent = note ? '' : picking ? 'Close' : 'Wrong?'
   const old = new Map([...$('strip').querySelectorAll('button')].map(b => [b.className + b.textContent, b]))
   const chip = (p, cls) => { let b = old.get(cls + p.a); if (!b) { b = document.createElement('button'); b.className = cls; b.textContent = p.a; onTap(b, () => use(free().find(x => x.a === p.a))) } return b }
-  const empty = () => { const p = document.createElement('p'); p.textContent = now.prompt ? 'No more answers' : 'Start a dive or a party'; return p }
-  $('strip').replaceChildren(...(g ? [chip(g, g.maybe ? 'maybe' : 'win'), ...rest.map(p => chip(p, ''))] : [empty()]))
+  const empty = () => { const p = document.createElement('p'); p.textContent = !now.prompt ? 'Start a dive or a party' : now.pool.length ? 'No more answers' : factsIn ? 'I don’t know this one. Saved for Claude.' : 'Getting answers…'; return p }
+  $('strip').replaceChildren(...(g ? [chip(g, g.calc ? 'calc' : 'win'), ...rest.map(p => chip(p, ''))] : [empty()]))
   $('pick').hidden = !picking; if (picking) {
     const t = x => { const p = document.createElement('p'); p.textContent = x; return p }; const btn = (x, fn, cls) => { const b = document.createElement('button'); b.textContent = x; if (cls) b.className = cls; onTap(b, fn); return b }
-    $('pick').replaceChildren(t(page.names.length ? 'Which one is the prompt?' : 'I can’t find a prompt on this page.'), ...page.names.slice(0, 6).map(n => btn(n.t.slice(0, 140), () => { picked = n.t; picking = false; now = blank(); last = ''; tick(); render() })), btn('None of these: copy a report for Claude', () => { const r = report(); const done = () => { picking = false; say('Copied. Paste it to Claude.') }; navigator.clipboard?.writeText(r).then(done, () => { const a = document.createElement('textarea'); a.value = r; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); done() }) }, 'send'))
+    $('pick').replaceChildren(t(page.names.length ? 'Which one is the prompt?' : 'I can’t find a prompt on this page.'), ...page.names.slice(0, 6).map(n => btn(n.t.slice(0, 140), () => { picked = n.t; picking = false; now = blank(); last = ''; tick(); render() })), btn('None of these: copy a report for Claude', () => copy(report()), 'send'), ...(missed.length || Object.keys(refused).length ? [btn(`Copy what I got wrong (${missed.length + Object.values(refused).flat().length})`, () => copy(wrong()))] : []))
   }
   position()
 }
+function copy (r) { const done = () => { picking = false; say('Copied. Paste it to Claude.') }; const old = () => { const a = document.createElement('textarea'); a.value = r; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); done() }; if (navigator.clipboard) navigator.clipboard.writeText(r).then(done, old); else old() }
+const wrong = () => ['Krill Deck ' + VERSION, 'No answers for:', ...missed, '', 'Not taken by the game:', ...Object.entries(refused).map(([k, l]) => (B.all().find(e => key(e.p) === k)?.p || k) + ': ' + l.join(', '))].join('\n').slice(0, 9000)
 let picking = false; onTap($('read'), () => { picking = !picking; render() })
 // What the page is made of, for finding out why a prompt isn't read. Only made when you ask for it, and only copied.
 function report () {
@@ -1680,9 +1833,9 @@ function tick () { waiting = false; busy = Date.now(); let s; try { s = look() }
 const quiet = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 150 }) : fn => setTimeout(fn, 0)
 const soon = () => { if (!waiting && !document.hidden) { waiting = true; setTimeout(() => quiet(tick), Math.max(20, busy + 140 - Date.now())) } }
 ;(async () => {
-  document.documentElement.append(host); spot = +(await get('spot', 1)); try { days = JSON.parse(await get('days', '{}')) } catch {}
-  days = Object.fromEntries(Object.entries(days).sort(([a], [b]) => b.localeCompare(a)).slice(0, 40)); fillBook(); render(); getDays(); soon()
+  document.documentElement.append(host); spot = +(await get('spot', 1)); try { days = JSON.parse(await get('days', '{}')) } catch {} try { refused = JSON.parse(await get('refused', '{}')); missed = JSON.parse(await get('missed', '[]')) } catch {}
+  days = Object.fromEntries(Object.entries(days).sort(([a], [b]) => b.localeCompare(a)).slice(0, 40)); fillBook(); render(); getDays(); getFacts(); soon()
   new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'disabled'] })
-  setInterval(() => { soon(); getDays(); if (!host.isConnected) document.documentElement.append(host) }, 1000); document.addEventListener('visibilitychange', soon)
+  setInterval(() => { soon(); getDays(); getFacts(); if (!host.isConnected) document.documentElement.append(host) }, 1000); document.addEventListener('visibilitychange', soon)
 })()
 })()

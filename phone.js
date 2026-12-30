@@ -17,7 +17,7 @@ async function copy (text, card) {
 function card (b, i) {
   const c = el('article', {}, el('p', { className: 'q' }, i != null && el('b', {}, `${i + 1}.`), ' ' + b.p))
   c.append(b.k[0] ? el('button', { className: 'win', onclick: () => copy(b.k[0], i != null && c) }, el('span', {}, b.k[0]), el('small', {}, 'Copy')) : el('div', { className: 'win none' }, 'No winner is listed for this one'))
-  const more = [...b.k.slice(1), ...b.d.slice(0, i != null ? 5 : 4)]; if (more.length) c.append(el('div', { className: 'deep' }, more.map(d => el('button', { onclick: () => copy(d) }, d))))
+  const more = [...b.k.slice(1), ...b.d.slice(0, i != null ? 5 : b.k.length ? 4 : 12)]; if (more.length) c.append(el('div', { className: 'deep' }, more.map(d => el('button', { onclick: () => copy(d) }, d))))
   return c
 }
 function drawToday () {
@@ -40,7 +40,7 @@ function search () {
   const sure = text.length > 7 && B.find(/^name\b/i.test(text) ? text : 'Name ' + text); const q = B.norm(text).split(' ').filter(w => w && w !== 'name')
   let hit = index.filter(([s]) => q.every(w => s.includes(' ' + w))).map(x => x[1]).sort((a, b) => b.t - a.t); let note = `${hit.length.toLocaleString('en')} ${hit.length === 1 ? 'prompt' : 'prompts'}`
   if (sure) hit = [sure, ...hit.filter(b => b.p !== sure.p)]
-  else if (!hit.length) { hit = B.similar(text, 6); note = hit.length ? 'Not in the book. These are the most alike, and may not fit:' : 'Nothing like that in the book.' }
+  else { const p = /^name\b/i.test(text) ? text : 'Name ' + (/^(an?|the|one|any|some) /i.test(text) ? '' : /^[aeiou]/i.test(text) ? 'an ' : 'a ') + text; const r = text.length > 2 && KrillRules.solve(p); if (r?.length) { hit = [{ p, k: [], d: r, t: -1 }, ...hit]; note = 'Worked out from facts, not from the book' } else if (!hit.length) note = 'I don’t know this one, so no answers. Wrong ones only cost you time.' }
   $('#count').textContent = text ? note : `${index.length.toLocaleString('en')} prompts, newest first`; $('#hits').replaceChildren(...hit.slice(0, 30).map(b => card(b)))
 }
 
@@ -75,4 +75,5 @@ for (const b of document.querySelectorAll('nav button')) b.onclick = () => { sho
 const wake = () => { if (document.hidden) return; drawToday(); drawFloat(); getFloat(); if (!days[dayET()] && Date.now() - at > 60e3) load() }
 document.addEventListener('visibilitychange', wake); setInterval(wake, 30000)
 show('today'); drawToday(); load()
+fetch('panel/facts.json').then(r => r.json()).then(f => { KrillRules.load(f); if (!$('#book').hidden) search() }).catch(() => {})
 fetch('panel/bank.json').then(r => r.json()).then(b => { bank = b; fill(); if (!$('#book').hidden) { index = null; search() } }).catch(() => {})

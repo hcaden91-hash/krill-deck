@@ -44,8 +44,9 @@ function start (text, b, since = Date.now()) {
   stopClaude(); if (now.prompt && !past.includes(now)) { past.push(now); if (past.length > 20) past.shift() }
   const old = !b && past.find(p => key(p.prompt) === key(text)); /* Claude's answers are kept, but it's a new round */ if (old) { now = old; now.since = since; now.put = ''; now.inBox = false; now.said = new Map() } else {
     now = { ...blank(), prompt: text, since, from: b ? 'book' : 'new' }
-    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map((a, i) => ({ a, t: 'k', w: i ? 'Listed as the winner elsewhere' : b.n || '' })), ...b.d.map(a => ({ a, t: 'd', w: '' }))]; likely(now.t) }
+    if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map((a, i) => ({ a, t: 'k', w: i ? 'Listed as the winner elsewhere' : b.n || '' })), ...b.d.map(a => ({ a, t: 'd', w: '' }))]; if (now.pool.length < 6) { const have = new Set(now.pool.map(x => norm(x.a))); now.pool.push(...(KrillRules.solve(b.p) || []).filter(a => !have.has(norm(a))).map(a => ({ a, t: 'd', w: '', calc: true }))) } likely(now.t) }
   }
+  if (now.from === 'new' && !now.pool.length) { now.pool = (KrillRules.solve(text) || []).map(a => ({ a, t: 'd', w: '', calc: true })) } // checked against every part of the prompt, or nothing
   say(''); scan(); if (now.from === 'new' && !now.pool.length) askClaude()
 }
 // Answers other players have used make room for the next ones.
@@ -131,22 +132,21 @@ function render () {
   const f = five(); const g = f[0]; const book = now.from === 'book'; const real = g?.t === 'k' && book; const none = !g && now.prompt; const thinking = !!now.asking
   const s = {
     prompt: now.prompt || (tab == null ? 'Open Krillion to begin.' : 'Start a dive and the answers show here.'),
-    kind: !now.prompt ? 'One in a Krillion' : real ? now.near ? 'The winner, worded a little differently' : 'The real winner' : book ? g ? 'Next best' : 'All used' : g ? 'Claude’s best guess' : 'A new prompt',
+    kind: !now.prompt ? 'One in a Krillion' : real ? now.near ? 'The winner, worded a little differently' : 'The real winner' : book ? g ? 'Next best' : 'All used' : g ? g.calc ? 'Worked out from facts' : 'Claude’s best guess' : 'A new prompt',
     gem: g ? g.a : !now.prompt ? tab == null ? 'Open Krillion' : 'Ready' : thinking ? 'Asking Claude…' : 'Ask Claude',
     why: g ? now.near && real ? `Listed as: ${now.near}` : g.w : none && !thinking ? WHY[now.why] || (helper === false ? 'Opens Claude with the question ready.' : '') : none ? 'It isn’t in the answer book. Takes about 5 seconds.' : '',
     off: !g && (thinking || (!now.prompt && tab != null)), deep: f.slice(1).map(p => [p.a, p.w]), more: thinking && f.length > 0 && f.length < 5,
-    like: none ? B.similar(now.prompt, 4).map(b => [b.k[0], b.p.replace(/^Name /, '')]) : [], said: [...now.said], note: note || (g ? 'Press one to use it' : ''), next: !!g, idle: !now.prompt
+    said: [...now.said], note: note || (g ? 'Press one to use it' : ''), next: !!g, idle: !now.prompt
   }
   status(); const sig = JSON.stringify(s); if (sig === drawn) return
   const fresh = !drawn || JSON.parse(drawn).gem !== s.gem; drawn = sig
   $('#prompt').textContent = s.prompt; $('#prompt').classList.toggle('muted', s.idle); $('#gemKind').textContent = s.kind; $('#gemA').textContent = s.gem; $('#gemA').disabled = s.off; $('#gemW').textContent = s.why; $('#gemSaid').hidden = !g; $('#gem').classList.toggle('busy', thinking && !g)
   if (fresh) { $('#gem').classList.remove('pop'); void $('#gem').offsetWidth; $('#gem').classList.add('pop') }
   const have = [...$('#deep').querySelectorAll('.item[data-a]')]; const want = s.deep.map(d => d.join('\n'))
-  if (have.map(n => n.dataset.a).join('|') !== want.join('|') || s.like.length || s.more || s.idle || $('#deep .off,#deep .near')) {
+  if (have.map(n => n.dataset.a).join('|') !== want.join('|') || s.more || s.idle || $('#deep .off,#deep .near')) {
     const old = new Map(have.map(n => [n.dataset.a, n])) // rows that stay are the same buttons
     $('#deep').replaceChildren(...f.slice(1).map((p, i) => old.get(want[i]) || el('div', { className: 'item', 'data-a': want[i] }, el('button', { title: 'Put it in the box', onclick: () => press(p) }, p.a, p.w && el('small', {}, p.w)), el('button', { className: 'chip', onclick: () => used(p) }, 'Said'))),
-      ...(s.idle ? [el('div', { className: 'item off' }, 'Deep Cuts go here')] : s.more ? [el('div', { className: 'item off' }, 'More on the way…')] : []),
-      ...(s.like.length ? [el('div', { className: 'near' }, 'Winners from similar prompts. They may not fit this one:', ...s.like.map(([a, p]) => el('span', {}, el('b', {}, a), ' for ', p)))] : []))
+      ...(s.idle ? [el('div', { className: 'item off' }, 'Deep Cuts go here')] : s.more ? [el('div', { className: 'item off' }, 'More on the way…')] : []))
   }
   $('#skipped').replaceChildren(...(s.said.length ? ['Said: ', ...s.said.map(([n, a]) => el('button', { title: 'Put it back', onclick: () => { now.said.delete(n); now.mine.add(n); render() } }, a))] : []))
   $('#note').textContent = s.note; $('#more').hidden = !s.next
@@ -154,7 +154,7 @@ function render () {
 $('#gemA').onclick = () => { const g = five()[0]; if (g) return press(g); if (!now.prompt) return openGame(); helper === false ? openClaude() : now.why === 'login' ? chrome.runtime.sendNativeMessage(HOST, { do: 'signin' }).then(() => { now.why = ''; now.asks = 0; render() }).catch(() => openClaude()) : askClaude(true) }
 $('#gemSaid').onclick = () => { const g = five()[0]; if (g) used(g) }
 $('#more').onclick = () => { for (const p of five()) now.said.set(norm(p.a), p.a); if (free().length < 1) askClaude(true); render() }
-function status () { const t = now.asking ? 'Asking Claude' : now.prompt ? now.from === 'book' ? 'From the answer book' : 'New to the answer book' : today().length ? 'Today’s 7 are ready' : dayWhy ? 'Today isn’t listed yet' : 'Getting today’s answers'; if ($('#status').textContent !== t) $('#status').textContent = t }
+function status () { const t = now.asking ? 'Asking Claude' : now.prompt ? now.from === 'book' ? 'From the answer book' : now.pool[0]?.calc ? 'Worked out from facts' : 'New to the answer book' : today().length ? 'Today’s 7 are ready' : dayWhy ? 'Today isn’t listed yet' : 'Getting today’s answers'; if ($('#status').textContent !== t) $('#status').textContent = t }
 
 const line = b => el('div', { className: 'line' }, el('div', {}, el('div', { className: 'q' }, b.p), el('div', { className: 'a' }, b.k.join(' or ') || 'No winner listed'), b.n && el('div', { className: 'w' }, b.n), b.d.length > 0 && el('div', { className: 'd' }, 'Deep Cuts: ' + b.d.slice(0, 5).join(', '))), b.k[0] && el('button', { className: 'small', onclick: e => { navigator.clipboard.writeText(b.k[0]); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy' }, 1200) } }, 'Copy'))
 function draw () {
@@ -190,6 +190,6 @@ setInterval(getDays, 30000)
 
 ;(async () => {
   draw(); findTab()
-  const j = f => fetch(f).then(r => r.json()).catch(() => null); const [bank, notes, ask] = await Promise.all([j('bank.json'), j('notes.json'), fetch('ask.txt').then(r => r.text())])
+  const j = f => fetch(f).then(r => r.json()).catch(() => null); const [bank, notes, ask, facts] = await Promise.all([j('bank.json'), j('notes.json'), fetch('ask.txt').then(r => r.text()), j('facts.json')]); if (facts) KrillRules.load(facts)
   askText = ask.trim(); base = (bank || []).map(b => ({ ...b, n: notes?.[key(b.p)] || '' })); fillBook(); getDays(); checkUpdate(true); if (page.names.length) onSeen(page)
 })()
