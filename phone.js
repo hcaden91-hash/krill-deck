@@ -30,7 +30,7 @@ async function load () {
   for (const url of [LIVE + '?t=' + Math.floor(Date.now() / 6e4), 'days.json?t=' + Math.floor(Date.now() / 6e4)]) {
     try { const got = await fetch(url, { signal: AbortSignal.timeout(9000) }).then(r => { if (!r.ok) throw new Error(r.status); return r.json() }); days = { ...days, ...got }; saved('days', days); if (days[dayET()]) break } catch {}
   }
-  at = Date.now(); busy = false; fill(); drawToday()
+  at = Date.now(); busy = false; fill(); drawToday(); getFloat()
 }
 const fill = () => B.load([...bank, ...Object.entries(days).flatMap(([d, l]) => l.map(b => ({ ...b, t: dive(d) - 1 })))])
 let index = null
@@ -43,11 +43,36 @@ function search () {
   else if (!hit.length) { hit = B.similar(text, 6); note = hit.length ? 'Not in the book. These are the most alike, and may not fit:' : 'Nothing like that in the book.' }
   $('#count').textContent = text ? note : `${index.length.toLocaleString('en')} prompts, newest first`; $('#hits').replaceChildren(...hit.slice(0, 30).map(b => card(b)))
 }
+
+/* ---- the floating window: a video of today's answers, because a video is the only thing a phone keeps on top of other apps ---- */
+const pip = $('#pip'); let floatDay = ''; let floatTry = 0
+const canFloat = () => !!(pip.webkitSupportsPresentationMode?.('picture-in-picture') || document.pictureInPictureEnabled)
+const floating = () => pip.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === pip
+async function getFloat () {
+  const day = dayET(); if (!days[day] || floatDay === day || Date.now() - floatTry < 45e3) return; floatTry = Date.now()
+  for (const base of ['https://raw.githubusercontent.com/hcaden91-hash/krill-deck/main/', '']) {
+    try { const r = await fetch(`${base}float/${day}.mp4`, { signal: AbortSignal.timeout(20000) }); if (!r.ok) continue; const old = pip.src; pip.src = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'video/mp4' })); if (old) URL.revokeObjectURL(old); floatDay = day; pip.load(); drawFloat(); return } catch {}
+  }
+}
+function drawFloat () {
+  $('#floater').hidden = !floatDay || floatDay !== dayET(); const on = floating(); const app = navigator.standalone || matchMedia('(display-mode: standalone)').matches
+  $('#float').textContent = on ? 'Stop' : 'Float'; $('#float').hidden = !canFloat(); $('#play').hidden = !on
+  $('#how').textContent = on ? 'It’s floating. Pinch it bigger, or drag it out of the way.' : canFloat() ? 'The 7 answers float on top while you play.' : app ? 'Open this page in Safari to use this. It doesn’t work from the home screen here.' : 'This browser can’t do it. Try Safari on iPhone, or Chrome on Android.'
+}
+$('#float').onclick = () => { // everything in one go: a phone only allows it straight from a tap
+  if (floating()) { pip.webkitSetPresentationMode ? pip.webkitSetPresentationMode('inline') : document.exitPictureInPicture(); return }
+  const fail = e => toast(e?.name === 'NotAllowedError' ? 'Tap Float once more' : 'It didn’t start. Tap the small picture first, then Float.')
+  const go = () => { try { if (pip.webkitSupportsPresentationMode?.('picture-in-picture')) pip.webkitSetPresentationMode('picture-in-picture'); else pip.requestPictureInPicture().then(drawFloat, fail) } catch (e) { fail(e) } }
+  const p = pip.play(); if (pip.readyState >= 1) go(); else p?.then(go, fail); p?.catch(() => {})
+}
+pip.onclick = () => pip.play().catch(() => {}); pip.addEventListener('loadedmetadata', drawFloat)
+for (const e of ['webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture']) pip.addEventListener(e, drawFloat)
+
 let typing = null; $('#q').oninput = () => { clearTimeout(typing); typing = setTimeout(search, 90) }; $('#q').onkeydown = e => { if (e.key === 'Enter') e.target.blur() }
-function show (v) { for (const b of document.querySelectorAll('nav button')) b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); $('#today').hidden = v !== 'today'; $('#book').hidden = v !== 'book'; scrollTo(0, 0); if (v === 'book') { index = null; search() } }
+function show (v) { for (const b of document.querySelectorAll('nav button')) b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); $('#today').hidden = v !== 'today'; $('#floater').classList.toggle('away', v !== 'today'); $('#book').hidden = v !== 'book'; scrollTo(0, 0); if (v === 'book') { index = null; search() } }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => { show(b.dataset.v); if (b.dataset.v === 'book') $('#q').focus() }
 // Back from the game, or a new day: look again when today isn't here.
-const wake = () => { if (document.hidden) return; drawToday(); if (!days[dayET()] && Date.now() - at > 60e3) load() }
+const wake = () => { if (document.hidden) return; drawToday(); drawFloat(); getFloat(); if (!days[dayET()] && Date.now() - at > 60e3) load() }
 document.addEventListener('visibilitychange', wake); setInterval(wake, 30000)
 show('today'); drawToday(); load()
 fetch('panel/bank.json').then(r => r.json()).then(b => { bank = b; fill(); if (!$('#book').hidden) { index = null; search() } }).catch(() => {})

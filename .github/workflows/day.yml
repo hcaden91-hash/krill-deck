@@ -11,16 +11,21 @@ concurrency: day
 jobs:
   day:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - run: node tools/day.js
+      - name: Make the floating window's video, once a day
+        run: |
+          if [ -f "float/$(TZ=America/New_York date +%F).mp4" ]; then exit 0; fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter python3-pil > /dev/null
+          /usr/bin/python3 tools/float.py || true
       - name: Save it when there is something new
         run: |
-          if git diff --quiet -- days.json && git ls-files --error-unmatch days.json >/dev/null 2>&1; then exit 0; fi
+          git add -A days.json float
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add days.json
           git commit -m "Answers for $(TZ=America/New_York date +%F)"
           git pull --rebase
           git push

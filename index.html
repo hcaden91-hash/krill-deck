@@ -22,6 +22,12 @@
   <nav aria-label="Pages"><button data-v="today">Today</button><button data-v="book">Book</button></nav>
 </header>
 <main>
+  <section id="floater" hidden>
+    <video id="pip" muted loop playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+    <div><h2>Keep them over the game</h2><p id="how">The 7 answers float on top while you play.</p></div>
+    <button id="float">Float</button>
+    <a id="play" href="https://krillion.io/" target="_blank" rel="noopener" hidden>Open Krillion</a>
+  </section>
   <section id="today"></section>
   <section id="book" hidden>
     <div class="find"><input id="q" type="search" placeholder="Type or paste a prompt" aria-label="Search the answer book" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
