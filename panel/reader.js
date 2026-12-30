@@ -28,26 +28,40 @@ const cut = /(?:^| )(?:a|an|the|of|in|on|at|to|for|with|from|by|and|or|that|whic
 // The whole sentence that starts in this text: the nearest block around it, or more when that's only its first words.
 function sentence (el) {
   let p = el; while (p.parentElement && p !== document.body && inline(p)) p = p.parentElement
-  let best = ''
+  let best = null
   for (let up = 0; p && p !== document.body && up < 6; p = p.parentElement, up++) {
     if (up && p.querySelector(BOX + ',button')) break
     const t = wordsOf(p).replace(/^\W+/, ''); if (t.length > 320 || !/^name/i.test(t)) break
-    best = t; if (t.split(' ').length > 3 && !cut.test(t)) break
+    best = { t, el: p }; if (t.split(' ').length > 3 && !cut.test(t)) break
   }
   return best
+}
+// How much it looks like the prompt you're being asked: big, on the screen, nothing in front of it, and just above the answer box.
+function rank (el, size, box) {
+  const r = el.getBoundingClientRect(); if (!r.width || !r.height) return -99
+  const de = document.documentElement; const W = Math.min(innerWidth, de.clientWidth || innerWidth); const H = Math.min(innerHeight, de.clientHeight || innerHeight) // on a phone the inner sizes grow when something on the page is too wide
+  let n = Math.min(size, 60); if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) n -= 40
+  else { const x = Math.min(W - 2, Math.max(1, r.left + r.width / 2)); const y = Math.min(H - 2, Math.max(1, r.top + r.height / 2)); const top = document.elementFromPoint(x, y); if (top && top.localName !== 'krill-deck' && !el.contains(top) && !top.contains(el)) n -= 35 }
+  if (box) { const gap = box.top - r.bottom; n += gap > -12 ? Math.max(0, 14 - gap / 25) : -10 }
+  if (el.closest('nav,aside,footer,li,table,[role=log],[role=list],details')) n -= 12
+  return Math.round(n)
 }
 
 function look () {
   if (!document.body) return null
-  const all = new Set(); const names = new Map(); let n = 0; const known = new Map()
+  const all = new Set(); const found = new Map(); let n = 0; const known = new Map(); const list = boxes(); const box = list[0]?.getBoundingClientRect() || null
   const see = el => { let v = known.get(el); if (v === undefined) known.set(el, v = shown(el)); return v }
+  const add = (t, el, lead) => { if (found.size < 30 && !found.has(t)) found.set(t, { t, el, lead, size: parseFloat(getComputedStyle(el).fontSize) || 0 }) }
   for (const node of texts(document.body)) {
     const el = node.parentElement || node.parentNode?.host; if (!el || ++n > 1200 || !see(el)) continue
     const t = tidy(node.data); if (t.length < 90 && !/^[\W\d]*s?$/.test(t)) all.add(t)
     const up = el.parentElement; if (up && up.childElementCount > 1 && up.childElementCount < 5 && up.textContent.length < 70) all.add(tidy(up.textContent)) // an answer in two pieces
-    if (names.size < 14 && /^\W*n/i.test(node.data)) { const s = sentence(el); if (s.length > 8 && !names.has(s)) names.set(s, parseFloat(getComputedStyle(el).fontSize) || 0) }
+    if (/^\W*n/i.test(node.data)) { const s = sentence(el); if (s && s.t.length > 8) { add(s.t, node.parentElement && s.el.contains(el) ? s.el : el, false); found.get(s.t).size = Math.max(found.get(s.t).size, parseFloat(getComputedStyle(el).fontSize) || 0) } }
+    else if (t.length > 6 && t.length < 150 && t.includes(' ') && !el.closest('button,a,label,nav,footer,[role=button]') && parseFloat(getComputedStyle(el).fontSize) >= 17) { let p = el; while (p.parentElement && p !== document.body && inline(p)) p = p.parentElement; const w = wordsOf(p); if (w.length < 160 && !p.querySelector(BOX + ',button')) add(w, p, true) } // it may leave out "Name"
   }
-  return { texts: [...all].slice(0, 600), names: [...names].map(([t, size]) => ({ t, size })), box: boxes().length > 0, typed: (boxes()[0]?.value ?? boxes()[0]?.textContent ?? '').slice(0, 120) }
+  for (const el of document.querySelectorAll('[aria-label^="Name " i]')) if (see(el) && !el.matches(BOX)) add(tidy(el.getAttribute('aria-label')), el, false) // letters drawn one by one often carry the sentence as a label
+  const names = [...found.values()].map(({ t, el, lead, size }) => ({ t, lead, size: Math.round(size), rank: rank(el, size, box) })).sort((a, b) => b.rank - a.rank).slice(0, 14)
+  return { texts: [...all].slice(0, 600), names, box: list.length > 0, typed: (list[0]?.value ?? list[0]?.textContent ?? '').slice(0, 120) }
 }
 
 const send = seen => { try { chrome.runtime.sendMessage({ seen }).catch(() => {}) } catch { stop() } } // nobody listens while the panel is closed

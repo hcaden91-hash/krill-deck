@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Krill Deck
 // @description  Answers for Krillion prompts, inside the game's page
-// @version      1.0.1
+// @version      1.0.2
 // @author       Krill Deck
 // @match        https://krillion.io/*
 // @match        https://www.krillion.io/*
@@ -54,6 +54,17 @@ const KrillBook = (() => {
     for (const t of texts.filter(t => t.length > 6 && t.length < 160 && t.includes(' ')).sort((a, b) => b.length - a.length)) { const k = key(t); for (const p of ['name', 'namea', 'namean', 'namesomething']) { const e = byKey.get(p + k); if (e) return e.p } }
     return ''
   }
+  // Which of the sentences on the page is the prompt? The one that stands out most, whether it's in the book or not.
+  function choose (seen, likely) {
+    const all = seen.names.filter(n => !n.lead); const front = all.filter(n => n.rank > 0); const names = front.length ? front : all
+    if (!seen.box && new Set(names.map(n => find(n.t)?.p).filter(Boolean)).size > 1) return null // a list of them, such as the results
+    if (names.length) {
+      const top = names[0]; const near = names.find(n => n.rank > top.rank - 8 && likely.some(e => key(e.p) === key(n.t))) || top // as big, and one of today's: that one
+      return { text: near.t, b: find(near.t) || soon(likely, near.t) }
+    }
+    for (const n of seen.names) { if (n.rank < 1) break; const p = lead([n.t]); if (p) return { text: p, b: find(p) } }
+    return null
+  }
   // The prompt is still being typed out: the only one of these it can become.
   function soon (list, text) { const k = key(text); if (k.length < 14) return null; const hit = list.filter(e => key(e.p).startsWith(k)); return hit.length === 1 ? same(hit[0], '') : null }
   const idf = w => Math.log((rows.length + 1) / ((byWord.get(w)?.length || 0) + 1))
@@ -78,9 +89,9 @@ const KrillBook = (() => {
     for (const l of String(text || '').split('\n')) { const m = /\{.*\}/.exec(l); if (!m) continue; let o; try { o = JSON.parse(m[0]) } catch { continue } const a = typeof o.a === 'string' ? o.a.trim() : ''; const n = norm(a); if (n && a.length < 80 && !seen.has(n)) { seen.add(n); out.push({ a, t: o.t === 'k' ? 'k' : 'd', w: typeof o.w === 'string' ? o.w.trim().slice(0, 120) : '' }) } }
     return out
   }
-  return { norm, key, load, find, among, soon, lead, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
+  return { norm, key, load, find, among, soon, lead, choose, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
 })()
-const B = KrillBook
+const B = KrillBook; const VERSION = "1.0.2"
 const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|TITLE)$/
 const BOX = 'input:not([type]),input[type=text],input[type=search],textarea,[contenteditable=""],[contenteditable=true]'
 const tidy = s => s.replace(/\s+/g, ' ').trim()
@@ -105,26 +116,40 @@ const cut = /(?:^| )(?:a|an|the|of|in|on|at|to|for|with|from|by|and|or|that|whic
 // The whole sentence that starts in this text: the nearest block around it, or more when that's only its first words.
 function sentence (el) {
   let p = el; while (p.parentElement && p !== document.body && inline(p)) p = p.parentElement
-  let best = ''
+  let best = null
   for (let up = 0; p && p !== document.body && up < 6; p = p.parentElement, up++) {
     if (up && p.querySelector(BOX + ',button')) break
     const t = wordsOf(p).replace(/^\W+/, ''); if (t.length > 320 || !/^name/i.test(t)) break
-    best = t; if (t.split(' ').length > 3 && !cut.test(t)) break
+    best = { t, el: p }; if (t.split(' ').length > 3 && !cut.test(t)) break
   }
   return best
+}
+// How much it looks like the prompt you're being asked: big, on the screen, nothing in front of it, and just above the answer box.
+function rank (el, size, box) {
+  const r = el.getBoundingClientRect(); if (!r.width || !r.height) return -99
+  const de = document.documentElement; const W = Math.min(innerWidth, de.clientWidth || innerWidth); const H = Math.min(innerHeight, de.clientHeight || innerHeight) // on a phone the inner sizes grow when something on the page is too wide
+  let n = Math.min(size, 60); if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) n -= 40
+  else { const x = Math.min(W - 2, Math.max(1, r.left + r.width / 2)); const y = Math.min(H - 2, Math.max(1, r.top + r.height / 2)); const top = document.elementFromPoint(x, y); if (top && top.localName !== 'krill-deck' && !el.contains(top) && !top.contains(el)) n -= 35 }
+  if (box) { const gap = box.top - r.bottom; n += gap > -12 ? Math.max(0, 14 - gap / 25) : -10 }
+  if (el.closest('nav,aside,footer,li,table,[role=log],[role=list],details')) n -= 12
+  return Math.round(n)
 }
 
 function look () {
   if (!document.body) return null
-  const all = new Set(); const names = new Map(); let n = 0; const known = new Map()
+  const all = new Set(); const found = new Map(); let n = 0; const known = new Map(); const list = boxes(); const box = list[0]?.getBoundingClientRect() || null
   const see = el => { let v = known.get(el); if (v === undefined) known.set(el, v = shown(el)); return v }
+  const add = (t, el, lead) => { if (found.size < 30 && !found.has(t)) found.set(t, { t, el, lead, size: parseFloat(getComputedStyle(el).fontSize) || 0 }) }
   for (const node of texts(document.body)) {
     const el = node.parentElement || node.parentNode?.host; if (!el || ++n > 1200 || !see(el)) continue
     const t = tidy(node.data); if (t.length < 90 && !/^[\W\d]*s?$/.test(t)) all.add(t)
     const up = el.parentElement; if (up && up.childElementCount > 1 && up.childElementCount < 5 && up.textContent.length < 70) all.add(tidy(up.textContent)) // an answer in two pieces
-    if (names.size < 14 && /^\W*n/i.test(node.data)) { const s = sentence(el); if (s.length > 8 && !names.has(s)) names.set(s, parseFloat(getComputedStyle(el).fontSize) || 0) }
+    if (/^\W*n/i.test(node.data)) { const s = sentence(el); if (s && s.t.length > 8) { add(s.t, node.parentElement && s.el.contains(el) ? s.el : el, false); found.get(s.t).size = Math.max(found.get(s.t).size, parseFloat(getComputedStyle(el).fontSize) || 0) } }
+    else if (t.length > 6 && t.length < 150 && t.includes(' ') && !el.closest('button,a,label,nav,footer,[role=button]') && parseFloat(getComputedStyle(el).fontSize) >= 17) { let p = el; while (p.parentElement && p !== document.body && inline(p)) p = p.parentElement; const w = wordsOf(p); if (w.length < 160 && !p.querySelector(BOX + ',button')) add(w, p, true) } // it may leave out "Name"
   }
-  return { texts: [...all].slice(0, 600), names: [...names].map(([t, size]) => ({ t, size })), box: boxes().length > 0, typed: (boxes()[0]?.value ?? boxes()[0]?.textContent ?? '').slice(0, 120) }
+  for (const el of document.querySelectorAll('[aria-label^="Name " i]')) if (see(el) && !el.matches(BOX)) add(tidy(el.getAttribute('aria-label')), el, false) // letters drawn one by one often carry the sentence as a label
+  const names = [...found.values()].map(({ t, el, lead, size }) => ({ t, lead, size: Math.round(size), rank: rank(el, size, box) })).sort((a, b) => b.rank - a.rank).slice(0, 14)
+  return { texts: [...all].slice(0, 600), names, box: list.length > 0, typed: (list[0]?.value ?? list[0]?.textContent ?? '').slice(0, 120) }
 }
 
 
@@ -1555,7 +1580,7 @@ const blank = () => ({ prompt: '', pool: [], said: new Map(), t: -1, near: '', b
 let now = blank(); let page = { texts: [], names: [], box: false, typed: '' }
 const free = () => { const s = new Set(); return now.pool.filter(p => { const n = norm(p.a); return n && !now.said.has(n) && !s.has(n) && s.add(n) }) }
 function start (text, b) {
-  { now = { ...blank(), prompt: text, book: !!b }; // also when it was here before: that's a new round, and everything can be said again
+  note = ''; { now = { ...blank(), prompt: text, book: !!b }; // also when it was here before: that's a new round, and everything can be said again
     if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map(a => ({ a, k: true })), ...b.d.map(a => ({ a }))]; likely(now.t) } else now.pool = B.similar(text, 6).map(e => ({ a: e.k[0], maybe: true })) }
   scan()
 }
@@ -1565,13 +1590,14 @@ function scan () {
   render()
 }
 let wait = null; let waitText = ''
+let picked = '' // the sentence you chose yourself, for as long as it's on the page
 function onSeen (seen) {
-  page = seen; const names = [...seen.names].sort((a, b) => b.size - a.size); const hits = new Map(); for (const n of names) { const b = B.find(n.t); if (b && !hits.has(b.p)) hits.set(b.p, n.t) }
-  const sure = [...hits.values()][0]; if (hits.size > 1 && !seen.box) return scan()
-  const text = sure || names[0]?.t || B.lead(seen.texts); if (!text || key(text) === key(now.prompt)) { clearTimeout(wait); waitText = ''; return scan() }
-  const b = sure || !names.length ? B.find(text) : B.soon(around, text); if (b) { clearTimeout(wait); waitText = ''; if (key(b.p) !== key(now.prompt)) start(sure || b.p, b); else scan(); return }
-  if (now.book && key(now.prompt).startsWith(key(text))) return scan()
-  if (text !== waitText) { waitText = text; clearTimeout(wait); wait = setTimeout(() => { waitText = ''; const b = B.find(text) || B.among(around, text); if (b || page.box) start(text, b) }, 450) }
+  page = seen; if (picked && !seen.names.some(n => n.t === picked)) picked = ''
+  const c = picked ? { text: picked, b: B.find(picked) || B.find(B.lead([picked])) } : B.choose(seen, around)
+  if (!c || key(c.text) === key(now.prompt)) { clearTimeout(wait); waitText = ''; return scan() }
+  if (c.b) { clearTimeout(wait); waitText = ''; if (key(c.b.p) !== key(now.prompt)) start(c.b.near ? c.text : c.b.p, c.b); else scan(); return }
+  if (now.book && key(now.prompt).startsWith(key(c.text)) && !picked) return scan()
+  if (c.text !== waitText) { const text = waitText = c.text; clearTimeout(wait); wait = setTimeout(() => { waitText = ''; const b = B.find(text) || B.among(around, text); if (b || page.box || picked) start(text, b) }, picked ? 0 : 450) }
   scan()
 }
 
@@ -1579,15 +1605,17 @@ function onSeen (seen) {
 const host = document.createElement('krill-deck'); const root = host.attachShadow({ mode: 'closed' }); host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:100%;z-index:2147483647;pointer-events:none'
 const CSS = `
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}[hidden]{display:none!important}
-#bar{pointer-events:auto;position:relative;margin:0 auto;width:calc(100% - 12px);max-width:560px;background:#151718f2;color:#eceeed;border:1px solid #363c3c;border-radius:16px;padding:6px;font:15px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px #0007}
-.row{display:flex;gap:6px;align-items:stretch}button{font:inherit;color:inherit;border:0;margin:0;cursor:pointer;-webkit-appearance:none;appearance:none}
-#krill{flex:none;width:44px;min-height:46px;border-radius:11px;background:#0d2a35;color:#ff8069;display:grid;place-items:center;touch-action:none}#krill svg{width:32px}
-#win{flex:1;min-width:0;min-height:46px;border-radius:11px;background:#ff8069;color:#33080f;padding:5px 12px;text-align:left;touch-action:manipulation}#win b{display:block;font-size:19px;line-height:1.12;font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#win small{display:block;font-size:11.5px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#win.off{background:#2b3131;color:#a3aca9}#win.maybe{background:#4a3a36;color:#ffd9d0}
-#said{flex:none;border-radius:11px;background:#2f3535;padding:0 13px;font-weight:600;touch-action:manipulation}
-#more{display:flex;gap:6px;overflow-x:auto;margin-top:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}#more::-webkit-scrollbar{display:none}#more button{flex:none;min-height:40px;border-radius:99px;background:#2f3535;padding:0 14px;font-weight:550;white-space:nowrap;touch-action:pan-x}
-#bar.small{width:58px;margin:0 6px 0 auto}#bar.small #win,#bar.small #said,#bar.small #more{display:none}
+#bar{pointer-events:auto;position:relative;margin:0 auto;width:calc(100% - 12px);max-width:560px;background:#151718f5;color:#eceeed;border:1px solid #363c3c;border-radius:14px;padding:5px;font:15px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 4px 18px #0007}
+button{font:inherit;color:inherit;border:0;margin:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.row{display:flex;gap:5px;align-items:stretch}
+#krill{flex:none;width:38px;min-height:40px;border-radius:10px;background:#0d2a35;color:#ff8069;display:grid;place-items:center;touch-action:none}#krill svg{width:28px}
+#strip{flex:1;min-width:0;display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border-radius:10px}#strip::-webkit-scrollbar{display:none}
+#strip button{flex:none;min-height:40px;border-radius:10px;background:#2f3535;padding:0 12px;font-weight:570;white-space:nowrap;touch-action:pan-x}#strip .win{background:#ff8069;color:#33080f;font-size:17px;font-weight:700}#strip .maybe{background:#4a3a36;color:#ffd9d0}#strip p{align-self:center;padding:0 8px;color:#a3aca9;white-space:nowrap}
+#read{display:flex;gap:6px;width:100%;padding:1px 6px 4px;font-size:12px;line-height:1.3;color:#a3aca9;text-align:left;touch-action:manipulation}#read span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#read b{flex:none;font-weight:600;color:#a3b0ff}
+#pick{display:grid;gap:5px;padding:4px 2px 6px;max-height:46vh;overflow-y:auto}#pick p{font-size:13px;color:#a3aca9;padding:2px 6px}#pick button{text-align:left;background:#2f3535;border-radius:10px;min-height:42px;padding:7px 12px;font-size:14px;line-height:1.3;overflow-wrap:anywhere}#pick .send{background:#5469ec;color:#fff;text-align:center;font-weight:600}
+#bar.small{width:50px;margin:0 6px 0 auto}#bar.small #strip,#bar.small #read,#bar.small #pick{display:none}
 `
-root.innerHTML = `<div id="bar" role="region" aria-label="Krill Deck"><div class="row"><button id="krill" aria-label="Krill Deck: tap to fold, drag to move"><svg viewBox="0 0 200 130" aria-hidden="true"><g fill="none" stroke="none"><path d="M168 40C150 14 104 10 74 30 48 47 38 72 22 92l-14 2 10 6-8 14 16-6 4 14 9-18C58 92 74 74 98 68c26-6 52 0 66-8 8-5 9-13 4-20Z" fill="currentColor"/><path d="M128 18c-6 14-6 32 0 47M106 18c-5 14-4 32 3 48M85 25c-3 14 0 29 9 43M67 36c0 13 5 25 14 38M52 53c2 11 8 20 17 29" stroke="#33080f" stroke-opacity=".25" stroke-width="3"/><path d="M150 66c2 10-2 18-8 24M138 68c2 11-3 20-10 26M125 68c1 12-4 21-12 27M112 68c0 12-6 20-14 25M98 71c-1 10-6 17-13 22" stroke="currentColor" stroke-width="4"/><path d="M170 42c12-8 20-20 24-36M172 48c12-2 20-8 27-16" stroke="currentColor" stroke-width="3"/><circle cx="157" cy="40" r="6" fill="#33080f"/><circle cx="159" cy="38" r="2" fill="#fff"/></g></svg></button><button id="win"><small id="kind"></small><b id="gem"></b></button><button id="said">Said</button></div><div id="more"></div></div>`
+root.innerHTML = `<div id="bar" role="region" aria-label="Krill Deck"><button id="read"><span></span><b></b></button><div id="pick" hidden></div><div class="row"><button id="krill" aria-label="Krill Deck: tap to fold, drag to move"><svg viewBox="0 0 200 130" aria-hidden="true"><g fill="none" stroke="none"><path d="M168 40C150 14 104 10 74 30 48 47 38 72 22 92l-14 2 10 6-8 14 16-6 4 14 9-18C58 92 74 74 98 68c26-6 52 0 66-8 8-5 9-13 4-20Z" fill="currentColor"/><path d="M128 18c-6 14-6 32 0 47M106 18c-5 14-4 32 3 48M85 25c-3 14 0 29 9 43M67 36c0 13 5 25 14 38M52 53c2 11 8 20 17 29" stroke="#33080f" stroke-opacity=".25" stroke-width="3"/><path d="M150 66c2 10-2 18-8 24M138 68c2 11-3 20-10 26M125 68c1 12-4 21-12 27M112 68c0 12-6 20-14 25M98 71c-1 10-6 17-13 22" stroke="currentColor" stroke-width="4"/><path d="M170 42c12-8 20-20 24-36M172 48c12-2 20-8 27-16" stroke="currentColor" stroke-width="3"/><circle cx="157" cy="40" r="6" fill="#33080f"/><circle cx="159" cy="38" r="2" fill="#fff"/></g></svg></button><div id="strip"></div></div></div>`
 try { const c = new CSSStyleSheet(); c.replaceSync(CSS); root.adoptedStyleSheets = [c] } catch { const c = document.createElement('style'); c.textContent = CSS; root.prepend(c) } // the first way also works where a site forbids styles from outside
 const $ = id => root.getElementById(id); let open = true; let spot = 1; let sig = '' // spot: 0 is the top of what you see, 1 the bottom
 // A tap that doesn't take the keyboard away from the game's box.
@@ -1602,17 +1630,43 @@ function use (p) { if (!p) return; if (fill(p.a)) { now.put = p.a; now.inBox = t
 let note = ''; let noteTimer = null; function say (t) { note = t; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; render() }, 2200); render() }
 function render () {
   const f = free(); const g = f.find(p => p.k) || f[0]; const rest = f.filter(p => p !== g).slice(0, 14)
-  const kind = note || (!now.prompt ? days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck' : !g ? 'All of them are used' : g.maybe ? 'Not in the book, so it may not fit' : g.k ? now.near ? 'The winner, worded a little differently' : 'The real winner' : 'Next best')
-  const s = JSON.stringify([open, kind, g, rest]); if (s === sig) return; sig = s
-  $('bar').className = open ? '' : 'small'; $('kind').textContent = kind; $('gem').textContent = g ? g.a : now.prompt ? 'No more answers' : 'Start a dive or a party'; $('win').className = !g ? 'off' : g.maybe ? 'maybe' : ''; $('said').hidden = !g
-  const old = new Map([...$('more').children].map(b => [b.textContent, b])); $('more').replaceChildren(...rest.map(p => { let b = old.get(p.a); if (!b) { b = document.createElement('button'); b.textContent = p.a; onTap(b, () => use(free().find(x => x.a === p.a))) } return b })); $('more').hidden = !rest.length
+  const reads = note || (now.prompt ? (g?.maybe ? 'Not in the book: ' : '') + now.prompt.replace(/^name /i, 'Name ') : days[dayET()] ? 'Today’s answers are ready' : 'Krill Deck')
+  const s = JSON.stringify([open, reads, g, rest, picking && page.names]); if (s === sig) return; sig = s
+  $('bar').className = open ? '' : 'small'; $('read').firstChild.textContent = reads; $('read').lastChild.textContent = note ? '' : picking ? 'Close' : 'Wrong?'
+  const old = new Map([...$('strip').querySelectorAll('button')].map(b => [b.className + b.textContent, b]))
+  const chip = (p, cls) => { let b = old.get(cls + p.a); if (!b) { b = document.createElement('button'); b.className = cls; b.textContent = p.a; onTap(b, () => use(free().find(x => x.a === p.a))) } return b }
+  const empty = () => { const p = document.createElement('p'); p.textContent = now.prompt ? 'No more answers' : 'Start a dive or a party'; return p }
+  $('strip').replaceChildren(...(g ? [chip(g, g.maybe ? 'maybe' : 'win'), ...rest.map(p => chip(p, ''))] : [empty()]))
+  $('pick').hidden = !picking; if (picking) {
+    const t = x => { const p = document.createElement('p'); p.textContent = x; return p }; const btn = (x, fn, cls) => { const b = document.createElement('button'); b.textContent = x; if (cls) b.className = cls; onTap(b, fn); return b }
+    $('pick').replaceChildren(t(page.names.length ? 'Which one is the prompt?' : 'I can’t find a prompt on this page.'), ...page.names.slice(0, 6).map(n => btn(n.t.slice(0, 140), () => { picked = n.t; picking = false; now = blank(); last = ''; tick(); render() })), btn('None of these: copy a report for Claude', () => { const r = report(); const done = () => { picking = false; say('Copied. Paste it to Claude.') }; navigator.clipboard?.writeText(r).then(done, () => { const a = document.createElement('textarea'); a.value = r; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); done() }) }, 'send'))
+  }
   position()
 }
-const first = () => { const f = free(); return f.find(p => p.k) || f[0] }
-onTap($('win'), () => use(first())); onTap($('said'), () => { const g = first(); if (g) { now.said.set(norm(g.a), g.a); $('more').scrollLeft = 0; render() } })
-// Its place is measured in what you can see, so the keyboard pushes it up instead of covering it.
-function position () { const v = window.visualViewport; const h = v ? v.height : innerHeight; const room = Math.max(0, h - $('bar').offsetHeight - 12); host.style.transform = `translate(${v ? v.offsetLeft : 0}px,${Math.round((v ? v.offsetTop : 0) + 6 + room * spot)}px)`; host.style.width = (v ? v.width : innerWidth) + 'px' }
-for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, position); addEventListener('resize', position)
+let picking = false; onTap($('read'), () => { picking = !picking; render() })
+// What the page is made of, for finding out why a prompt isn't read. Only made when you ask for it, and only copied.
+function report () {
+  const at = r => [r.x, r.y, r.width, r.height].map(Math.round).join(','); const path = e => { const o = []; for (let p = e, i = 0; p && p !== document.body && i < 4; p = p.parentElement, i++) o.push(p.localName + (p.id ? '#' + p.id : '') + (typeof p.className === 'string' && p.className ? '.' + p.className.trim().split(/\s+/).slice(0, 2).join('.') : '')); return o.join(' < ') }
+  const big = []; const seen = new Set(); for (const n of texts(document.body)) { const e = n.parentElement; if (!e || seen.has(e) || !shown(e)) continue; seen.add(e); const z = parseFloat(getComputedStyle(e).fontSize); if (z >= 13) big.push([z, `${Math.round(z)}px [${at(e.getBoundingClientRect())}] "${tidy(e.textContent).slice(0, 80)}" ${path(e)}`]) }
+  const v = window.visualViewport
+  return ['Krill Deck report ' + VERSION, location.pathname, `screen ${innerWidth}x${innerHeight}, seen ${v ? [v.offsetTop, v.width, v.height].map(Math.round).join(',') : '-'}`, 'reads: ' + now.prompt, 'choices: ' + page.names.map(n => `${n.rank}${n.lead ? 'L' : ''} ${n.t.slice(0, 90)}`).join(' | '),
+    'boxes: ' + ([...document.querySelectorAll('input,textarea,[contenteditable]')].map(e => `${e.type || e.localName}${e.disabled ? ' off' : ''}${e.readOnly ? ' readonly' : ''}${shown(e) ? '' : ' hidden'} [${at(e.getBoundingClientRect())}] ${path(e)}`).slice(0, 5).join(' | ') || 'none'), 'canvas: ' + [...document.querySelectorAll('canvas')].map(e => at(e.getBoundingClientRect())).slice(0, 5).join(' | '), 'frames: ' + document.querySelectorAll('iframe').length, 'big text:', ...big.sort((a, b) => b[0] - a[0]).slice(0, 28).map(x => x[1])].join('\n').slice(0, 6000)
+}
+// Its place is measured in what you can see. It never lies over the answer box, its send button or the prompt: it goes to the first place that's free.
+function position () {
+  const v = window.visualViewport; const h = v ? v.height : innerHeight; const top = v ? v.offsetTop : 0; const mine = $('bar').offsetHeight + 10; const room = Math.max(0, h - mine)
+  const b = [...document.querySelectorAll(BOX)].find(shown); const busy = [] // also while it's off, between turns: the bar shouldn't jump when yours comes
+  const keep = (r, w) => busy.push([r.top - top - 6, r.bottom - top + 6, w])
+  if (b) {
+    const q = b.getBoundingClientRect(); keep(q, 10); busy.push([q.top - top - 96, q.top - top - 6, 2]) // the box, and what stands right above it
+    for (let p = b.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) { const near = [...p.querySelectorAll('button,[role=button],input[type=submit]')].map(e => e.getBoundingClientRect()).filter(r => r.height && r.top < q.bottom + 90 && r.bottom > q.top - 20); if (near.length) { near.slice(0, 4).forEach(r => keep(r, 10)); break } } // and the button that sends it
+  }
+  const over = y => busy.reduce((t, [a, z, w]) => t + Math.max(0, Math.min(z, y + mine) - Math.max(a, y)) * w, 0)
+  const want = room * spot; const tries = open ? [want, room, 0, ...busy.flatMap(([a, z]) => [a - mine, z])].filter(y => y >= 0 && y <= room) : [want]
+  let y = tries[0] ?? want; for (const t of tries) if (over(t) < over(y)) y = t
+  host.style.transform = `translate(${v ? v.offsetLeft : 0}px,${Math.round(top + 5 + y)}px)`; host.style.width = Math.min(v ? v.width : innerWidth, document.documentElement.clientWidth || innerWidth) + 'px'
+}
+for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, position); addEventListener('resize', position); addEventListener('scroll', position, { passive: true, capture: true }); addEventListener('focusin', () => setTimeout(position, 350)); addEventListener('focusout', () => setTimeout(position, 350))
 { let from = null; const k = $('krill')
   k.addEventListener('mousedown', e => e.preventDefault())
   k.addEventListener('pointerdown', e => { from = { y: e.clientY, spot, moved: false }; try { k.setPointerCapture(e.pointerId) } catch {} })
@@ -1622,7 +1676,7 @@ for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e,
 
 /* ---- look at the page soon after it changes ---- */
 let last = ''; let busy = 0; let waiting = false
-function tick () { waiting = false; busy = Date.now(); let s; try { s = look() } catch { return } const j = JSON.stringify(s); if (!s || j === last) return; last = j; onSeen(s) }
+function tick () { waiting = false; busy = Date.now(); let s; try { s = look() } catch { return } const j = JSON.stringify(s); if (!s || j === last) return position(); last = j; onSeen(s) }
 const quiet = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 150 }) : fn => setTimeout(fn, 0)
 const soon = () => { if (!waiting && !document.hidden) { waiting = true; setTimeout(() => quiet(tick), Math.max(20, busy + 140 - Date.now())) } }
 ;(async () => {

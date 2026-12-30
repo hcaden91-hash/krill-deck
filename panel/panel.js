@@ -58,15 +58,10 @@ function scan () {
 
 let wait = null; let waitText = ''
 function onSeen (seen) {
-  page = seen; const names = [...seen.names].sort((a, b) => b.size - a.size)
-  const hits = new Map(); for (const n of names) { const b = B.find(n.t); if (b && !hits.has(b.p)) hits.set(b.p, n.t) }
-  const sure = [...hits.values()][0]
-  if (hits.size > 1 && !seen.box) return scan() // a list of them, such as the results
-  const text = sure || names[0]?.t || B.lead(seen.texts)
-  if (!text || key(text) === key(now.prompt)) { clearTimeout(wait); waitText = ''; return scan() }
-  const b = sure || !names.length ? B.find(text) : B.soon(around, text); if (b) { clearTimeout(wait); waitText = ''; if (key(b.p) !== key(now.prompt)) start(sure || b.p, b); else scan(); return }
-  if (now.prompt && now.from === 'book' && key(now.prompt).startsWith(key(text))) return scan() // still being typed out
-  if (text !== waitText) { waitText = text; clearTimeout(wait); wait = setTimeout(() => { waitText = ''; const b = known(text); if (b || page.box) start(text, b) }, 450) } // new: it has to stay the same for a moment
+  page = seen; const c = B.choose(seen, around); if (!c || key(c.text) === key(now.prompt)) { clearTimeout(wait); waitText = ''; return scan() }
+  if (c.b) { clearTimeout(wait); waitText = ''; if (key(c.b.p) !== key(now.prompt)) start(c.b.near ? c.text : c.b.p, c.b); else scan(); return }
+  if (now.prompt && now.from === 'book' && key(now.prompt).startsWith(key(c.text))) return scan() // still being typed out
+  if (c.text !== waitText) { const text = waitText = c.text; clearTimeout(wait); wait = setTimeout(() => { waitText = ''; const b = known(text); if (b || page.box) start(text, b) }, 450) } // new: it has to stay the same for a moment
   scan()
 }
 

@@ -35,6 +35,17 @@ const KrillBook = (() => {
     for (const t of texts.filter(t => t.length > 6 && t.length < 160 && t.includes(' ')).sort((a, b) => b.length - a.length)) { const k = key(t); for (const p of ['name', 'namea', 'namean', 'namesomething']) { const e = byKey.get(p + k); if (e) return e.p } }
     return ''
   }
+  // Which of the sentences on the page is the prompt? The one that stands out most, whether it's in the book or not.
+  function choose (seen, likely) {
+    const all = seen.names.filter(n => !n.lead); const front = all.filter(n => n.rank > 0); const names = front.length ? front : all
+    if (!seen.box && new Set(names.map(n => find(n.t)?.p).filter(Boolean)).size > 1) return null // a list of them, such as the results
+    if (names.length) {
+      const top = names[0]; const near = names.find(n => n.rank > top.rank - 8 && likely.some(e => key(e.p) === key(n.t))) || top // as big, and one of today's: that one
+      return { text: near.t, b: find(near.t) || soon(likely, near.t) }
+    }
+    for (const n of seen.names) { if (n.rank < 1) break; const p = lead([n.t]); if (p) return { text: p, b: find(p) } }
+    return null
+  }
   // The prompt is still being typed out: the only one of these it can become.
   function soon (list, text) { const k = key(text); if (k.length < 14) return null; const hit = list.filter(e => key(e.p).startsWith(k)); return hit.length === 1 ? same(hit[0], '') : null }
   const idf = w => Math.log((rows.length + 1) / ((byWord.get(w)?.length || 0) + 1))
@@ -59,6 +70,6 @@ const KrillBook = (() => {
     for (const l of String(text || '').split('\n')) { const m = /\{.*\}/.exec(l); if (!m) continue; let o; try { o = JSON.parse(m[0]) } catch { continue } const a = typeof o.a === 'string' ? o.a.trim() : ''; const n = norm(a); if (n && a.length < 80 && !seen.has(n)) { seen.add(n); out.push({ a, t: o.t === 'k' ? 'k' : 'd', w: typeof o.w === 'string' ? o.w.trim().slice(0, 120) : '' }) } }
     return out
   }
-  return { norm, key, load, find, among, soon, lead, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
+  return { norm, key, load, find, among, soon, lead, choose, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
 })()
 if (typeof module !== 'undefined') module.exports = KrillBook
