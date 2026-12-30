@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Krill Deck
 // @description  Answers for Krillion prompts, inside the game's page
-// @version      1.0.4
+// @version      1.0.5
 // @author       Krill Deck
 // @match        https://krillion.io/*
 // @match        https://www.krillion.io/*

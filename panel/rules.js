@@ -40,6 +40,7 @@ const KrillRules = (() => {
   add(`(?:whose (?:english )?name )?(?:contains|containing|that contains|with) (?:the letters? )?(?!(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|exactly|only|more|fewer|less|over|under|at|an|no|the|its) )${Q}([a-z]{2,})${Q}(?: in (?:its|the) (?:english )?name)?`, m => w => w.includes(m[1].toLowerCase()))
   add(`(?:whose (?:english )?name )(?:contains|includes) (?:the letters? |an? )?${L}`, m => { const l = listOf(m[1]); return w => l.some(x => w.includes(x)) })
   add(`(?:whose (?:english )?name (?:has|is|contains) |with |that has )(?:an? |exactly )?${N}[- ]?(?:letters?)(?: (?:in (?:its|the) )?(?:english )?(?:name|long))?`, m => { const n = num(m[1]); return w => w.length === n })
+  add(`(?:whose (?:english )?name (?:has|is) |with |that has )(?:an? )?${N}-? or ${N}[- ]letters?(?: (?:english )?name)?`, m => { const l = [num(m[1]), num(m[2])]; return w => l.includes(w.length) })
   add(`(?:whose (?:english )?name (?:has|is) |with |that has )${N} or (more|fewer|less) letters(?: (?:in (?:its|the) (?:english )?name|long))?`, m => { const n = num(m[1]); return /more/i.test(m[2]) ? w => w.length >= n : w => w.length <= n })
   add(`(?:whose (?:english )?name (?:has|is) |with |that has )(?:at least|over|more than) ${N} letters(?: (?:in (?:its|the) (?:english )?name|long))?`, (m, t) => { const n = num(m[1]) + (/least/i.test(t) ? 0 : 1); return w => w.length >= n })
   add('(?:with|whose name has) (?:no|zero) repeat(?:ed|ing) letters(?: in (?:its|the) name)?', () => w => new Set(w).size === w.length)
@@ -99,6 +100,7 @@ const KrillRules = (() => {
   const letters = get => [[rule, x => az(get(x))], [words, x => get(x)]]
   function solve (text, max = 16) {
     let s = text.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, ''); if (!/^name /i.test(s)) return null
+    s = s.replace(/\s*\((?:[^()]*\b(?:imdb|votes?|ratings?|non-extinct|not extinct|living or extinct|real or fictional|documented|any (?:era|country|language|year)|past or present|current or former|women[’']?s|men[’']?s)\b[^()]*)\)/gi, '')
     if (RISKY.test(s) && !/\([^()]*(?:constituent countries|accessor)[^()]*\)/i.test(s)) return null
     s = s.replace(ASIDE, '').replace(/^name (?:(?:an?|the|one|any|some) )?(?:of the )?/i, ''); if (/[()]/.test(s)) return null
     s = s.replace(/^(\w+)-letter (?!words?\b)(.+)$/i, (m, n, t) => NUM[n.toLowerCase()] || /^\d+$/.test(n) ? `${t} with ${n} letters` : m)
