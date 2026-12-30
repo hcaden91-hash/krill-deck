@@ -69,7 +69,7 @@ pip.onclick = () => pip.play().catch(() => {}); pip.addEventListener('loadedmeta
 for (const e of ['webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture']) pip.addEventListener(e, drawFloat)
 
 let typing = null; $('#q').oninput = () => { clearTimeout(typing); typing = setTimeout(search, 90) }; $('#q').onkeydown = e => { if (e.key === 'Enter') e.target.blur() }
-function show (v) { for (const b of document.querySelectorAll('nav button')) b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); $('#today').hidden = v !== 'today'; $('#floater').classList.toggle('away', v !== 'today'); $('#book').hidden = v !== 'book'; scrollTo(0, 0); if (v === 'book') { index = null; search() } }
+function show (v) { for (const b of document.querySelectorAll('nav button')) b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); $('#today').hidden = v !== 'today'; for (const id of ['#floater', '#inside']) $(id).classList.toggle('away', v !== 'today'); $('#book').hidden = v !== 'book'; scrollTo(0, 0); if (v === 'book') { index = null; search() } }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => { show(b.dataset.v); if (b.dataset.v === 'book') $('#q').focus() }
 // Back from the game, or a new day: look again when today isn't here.
 const wake = () => { if (document.hidden) return; drawToday(); drawFloat(); getFloat(); if (!days[dayET()] && Date.now() - at > 60e3) load() }

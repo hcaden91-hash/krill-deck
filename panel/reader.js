@@ -47,7 +47,7 @@ function look () {
     const up = el.parentElement; if (up && up.childElementCount > 1 && up.childElementCount < 5 && up.textContent.length < 70) all.add(tidy(up.textContent)) // an answer in two pieces
     if (names.size < 14 && /^\W*n/i.test(node.data)) { const s = sentence(el); if (s.length > 8 && !names.has(s)) names.set(s, parseFloat(getComputedStyle(el).fontSize) || 0) }
   }
-  return { texts: [...all].slice(0, 600), names: [...names].map(([t, size]) => ({ t, size })), box: boxes().length > 0 }
+  return { texts: [...all].slice(0, 600), names: [...names].map(([t, size]) => ({ t, size })), box: boxes().length > 0, typed: (boxes()[0]?.value ?? boxes()[0]?.textContent ?? '').slice(0, 120) }
 }
 
 const send = seen => { try { chrome.runtime.sendMessage({ seen }).catch(() => {}) } catch { stop() } } // nobody listens while the panel is closed
@@ -79,6 +79,6 @@ function fill (text) {
 }
 chrome.runtime.onMessage.addListener((m, _from, answer) => {
   if (m.hello) { last = ''; tell(); answer({ seen: latest }) }
-  if (typeof m.fill === 'string') answer({ ok: fill(m.fill.slice(0, 120)) })
+  if (typeof m.fill === 'string') { answer({ ok: fill(m.fill.slice(0, 120)) }); last = ''; soon() } // so it's noticed too when you send it at once
 })
 })()

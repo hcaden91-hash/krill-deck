@@ -36,13 +36,13 @@ function keepDay (day, got) {
 }
 
 /* ---- the prompt you're on ---- */
-const blank = () => ({ prompt: '', pool: [], said: new Map(), mine: new Set(), from: '', near: '', t: -1, since: 0, why: '', asks: 0 })
-let now = blank(); let page = { texts: [], names: [], box: false }; const past = []; let port = null
+const blank = () => ({ prompt: '', pool: [], said: new Map(), mine: new Set(), from: '', near: '', t: -1, since: 0, why: '', asks: 0, put: '' })
+let now = blank(); let page = { texts: [], names: [], box: false, typed: '' }; const past = []; let port = null
 const free = () => { const s = new Set(); return now.pool.filter(p => { const n = norm(p.a); return n && !now.said.has(n) && !s.has(n) && s.add(n) }) }
 const five = () => { const f = free(); const g = f.find(p => p.t === 'k') || f[0]; return g ? [g, ...f.filter(p => p !== g).slice(0, 4)] : [] }
 function start (text, b, since = Date.now()) {
   stopClaude(); if (now.prompt && !past.includes(now)) { past.push(now); if (past.length > 20) past.shift() }
-  const old = !b && past.find(p => key(p.prompt) === key(text)); if (old) { now = old; now.since = since } else {
+  const old = !b && past.find(p => key(p.prompt) === key(text)); /* Claude's answers are kept, but it's a new round */ if (old) { now = old; now.since = since; now.put = ''; now.inBox = false; now.said = new Map() } else {
     now = { ...blank(), prompt: text, since, from: b ? 'book' : 'new' }
     if (b) { now.near = b.near; now.t = b.t ?? -1; now.pool = [...b.k.map((a, i) => ({ a, t: 'k', w: i ? 'Listed as the winner elsewhere' : b.n || '' })), ...b.d.map(a => ({ a, t: 'd', w: '' }))]; likely(now.t) }
   }
@@ -50,6 +50,7 @@ function start (text, b, since = Date.now()) {
 }
 // Answers other players have used make room for the next ones.
 function scan () {
+  if (now.put && page.box) { const typed = norm(page.typed); if (typed === norm(now.put)) now.inBox = true; else if (now.inBox && !typed) { now.said.set(norm(now.put), now.put); now.mine.delete(norm(now.put)); now.put = ''; now.inBox = false } } // it left the box while the prompt stayed: you sent it
   if (now.prompt && now.pool.length) { const list = free().filter(p => !now.mine.has(norm(p.a))).map(p => p.a); for (const a of B.onPage(list, page.texts, now.prompt)) now.said.set(norm(a), a) }
   if (now.prompt && now.pool.length && now.said.size && free().length < 3 && page.box && now.asks < 3) askClaude()
   render()
@@ -61,9 +62,9 @@ function onSeen (seen) {
   const hits = new Map(); for (const n of names) { const b = B.find(n.t); if (b && !hits.has(b.p)) hits.set(b.p, n.t) }
   const sure = [...hits.values()][0]
   if (hits.size > 1 && !seen.box) return scan() // a list of them, such as the results
-  const text = sure || names[0]?.t || ''
+  const text = sure || names[0]?.t || B.lead(seen.texts)
   if (!text || key(text) === key(now.prompt)) { clearTimeout(wait); waitText = ''; return scan() }
-  const b = sure ? B.find(sure) : B.soon(around, text); if (b) { clearTimeout(wait); waitText = ''; if (key(b.p) !== key(now.prompt)) start(sure || b.p, b); else scan(); return }
+  const b = sure || !names.length ? B.find(text) : B.soon(around, text); if (b) { clearTimeout(wait); waitText = ''; if (key(b.p) !== key(now.prompt)) start(sure || b.p, b); else scan(); return }
   if (now.prompt && now.from === 'book' && key(now.prompt).startsWith(key(text))) return scan() // still being typed out
   if (text !== waitText) { waitText = text; clearTimeout(wait); wait = setTimeout(() => { waitText = ''; const b = known(text); if (b || page.box) start(text, b) }, 450) } // new: it has to stay the same for a moment
   scan()
@@ -127,7 +128,8 @@ let view = 'play'; let drawn = ''; let note = ''; let saidTimer = null
 function say (t) { clearTimeout(saidTimer); note = t; if (t) saidTimer = setTimeout(() => { note = ''; render() }, 6000); render() }
 async function press (p) {
   now.mine.add(norm(p.a)); navigator.clipboard.writeText(p.a).catch(() => {})
-  const put = tab != null && (await chrome.tabs.sendMessage(tab, { fill: p.a }).catch(() => null))?.ok; say(put ? `${p.a} is in the box. Send it in the game.` : `Copied ${p.a}`)
+  const put = tab != null && (await chrome.tabs.sendMessage(tab, { fill: p.a }).catch(() => null))?.ok; if (put) { now.put = p.a; now.inBox = true }
+  say(put ? `${p.a} is in the box. Send it in the game.` : `Copied ${p.a}`)
 }
 const used = p => { now.said.set(norm(p.a), p.a); now.mine.delete(norm(p.a)); scan() }
 function render () {

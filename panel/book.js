@@ -30,6 +30,11 @@ const KrillBook = (() => {
     const s = list.map(e => { const w = e.w || words(e.p); const both = q.filter(x => w.includes(x)).length; return { e, s: strict(e.p) === own ? both / new Set([...q, ...w]).size : 0 } }).sort((a, b) => b.s - a.s)
     return s[0]?.s >= 0.6 && s[0].s - (s[1]?.s || 0) > 0.2 ? same(s[0].e, s[0].e.p) : null
   }
+  // A page may show only what to name: "A country in Africa". Looks for a book prompt among short pieces of text, longest first.
+  function lead (texts) {
+    for (const t of texts.filter(t => t.length > 6 && t.length < 160 && t.includes(' ')).sort((a, b) => b.length - a.length)) { const k = key(t); for (const p of ['name', 'namea', 'namean', 'namesomething']) { const e = byKey.get(p + k); if (e) return e.p } }
+    return ''
+  }
   // The prompt is still being typed out: the only one of these it can become.
   function soon (list, text) { const k = key(text); if (k.length < 14) return null; const hit = list.filter(e => key(e.p).startsWith(k)); return hit.length === 1 ? same(hit[0], '') : null }
   const idf = w => Math.log((rows.length + 1) / ((byWord.get(w)?.length || 0) + 1))
@@ -54,6 +59,6 @@ const KrillBook = (() => {
     for (const l of String(text || '').split('\n')) { const m = /\{.*\}/.exec(l); if (!m) continue; let o; try { o = JSON.parse(m[0]) } catch { continue } const a = typeof o.a === 'string' ? o.a.trim() : ''; const n = norm(a); if (n && a.length < 80 && !seen.has(n)) { seen.add(n); out.push({ a, t: o.t === 'k' ? 'k' : 'd', w: typeof o.w === 'string' ? o.w.trim().slice(0, 120) : '' }) } }
     return out
   }
-  return { norm, key, load, find, among, soon, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
+  return { norm, key, load, find, among, soon, lead, similar, examples, onPage, parse, size: () => rows.length, all: () => rows }
 })()
 if (typeof module !== 'undefined') module.exports = KrillBook

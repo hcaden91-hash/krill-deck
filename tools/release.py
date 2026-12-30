@@ -21,3 +21,32 @@ if '--zip' in sys.argv:
         for n in ('install.ps1', 'remove.ps1'): z.writestr('Krill Deck/setup/' + n, crlf(open('tools/installer/' + n, 'rb').read()))
         for n in ('Install.bat', 'Remove.bat'): z.writestr('Krill Deck/' + n, crlf(open('tools/installer/' + n, 'rb').read()))
     print('Krill-Deck.zip')
+# The phone's version: one file for the Userscripts add-on in Safari, made of the same parts.
+import re
+VERSION = '1.0.' + open('phone/build.txt').read().strip()
+SITE = 'https://hcaden91-hash.github.io/krill-deck/'
+meta = f'''// ==UserScript==
+// @name         Krill Deck
+// @description  Answers for Krillion prompts, inside the game's page
+// @version      {VERSION}
+// @author       Krill Deck
+// @match        https://krillion.io/*
+// @match        https://www.krillion.io/*
+// @run-at       document-end
+// @inject-into  content
+// @noframes
+// @updateURL    {SITE}krill.meta.js
+// @downloadURL  {SITE}krill.user.js
+// @grant        GM.xmlHttpRequest
+// @grant        GM.getValue
+// @grant        GM.setValue
+// ==/UserScript==
+'''
+reader = open('panel/reader.js').read(); look = reader[reader.index('const SKIP'):reader.index('const send =')]; fill = reader[reader.index('function fill'):reader.index('chrome.runtime.onMessage')]
+book = open('panel/book.js').read().replace("'use strict'\n", '', 1); book = book[:book.index('if (typeof module')]
+krill = re.search(r'<symbol id="kr"[^>]*>([\s\S]*?)</symbol>', open('panel/panel.html').read()).group(1)
+bank = ',\n'.join(json.dumps(b, ensure_ascii=False, separators=(',', ':')) for b in json.load(open('panel/bank.json')))
+over = open('phone/overlay.js').read().replace('KRILL</svg>', re.sub(r'\s*\n\s*', '', krill) + '</svg>')
+open('krill.meta.js', 'w').write(meta)
+open('krill.user.js', 'w').write(meta + "\n;(() => {\n'use strict'\nif (window.top !== window || document.querySelector('krill-deck')) return\n" + book + 'const B = KrillBook\n' + look + '\n' + fill + 'const BANK = [\n' + bank + '\n]\n' + over + '})()\n')
+print('phone version', VERSION, os.path.getsize('krill.user.js') // 1024, 'KB')
