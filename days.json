@@ -1,4 +1,13 @@
 {
+"2026-12-31": [
+ {"p":"Name something invented in the last 100 years","k":["Robot jockey"],"d":["AC adapter","Accounting software","Acetaminophen","3D printer","ATM","Bluetooth","Compact disc","Credit card"]},
+ {"p":"Name an animal with a one-word name ending in -er or -or","k":["Hoodwinker"],"d":["Ablator","Absurdaster","Acanthospirifer","Acceptor","Achillobator","Acinetaster","Acrogaster","Acrosaster"]},
+ {"p":"Name a sauce or condiment brand","k":["UFC"],"d":["A Taste of Thai","Ah-So","Aloha Shoyu","Annie's","Arthur Bryant's","B&G","Badia","Beaver"]},
+ {"p":"Name a TV show where the main character’s name is in the title (1,000+ IMDb votes)","k":["Oshin"],"d":["A Better Man","A Certain Magical Index","A Condition Called Love","A Király","A Kitten Named Woof","A Perfect Crime","A Touch of Cloth","A Touch of Frost"]},
+ {"p":"Name a type of place covered in grass, trees, or other plants (like a forest or field)","k":["Stumpery"],"d":["Aapa mire","Abaca plantation","Abandoned pasture","Abayoy","Acacia garden","Acacia mellifera scrub","Acacia open woodland","Acacia raddiana parkland"]},
+ {"p":"Name something transparent (no liquids or gases)","k":["Prince Rupert's drop"],"d":["A-frame greenhouse","Aalto glass","Abbe prism","Abderhalden drying pistol","Abernathyite","Abnabat","Abrawan","Absinthe bottle"]},
+ {"p":"Name a country that celebrates New Year’s after Germany","k":["Cape Verde"],"d":["Antigua and Barbuda","Burkina Faso","Dominica","Gambia","Grenada","Guinea","Guinea-Bissau","Liberia"]}
+],
 "2026-12-30": [
  {"p":"Name a movie genre","k":["Ramen Western"],"d":["Ablenkungsfilm","Abortion documentary","Abstract documentary","Accented cinema","Action comedy-drama","Action epic","Action noir","Actor documentary"]},
  {"p":"Name a fruit or vegetable that’s red or purple on the outside","k":["Fish pepper"],"d":["Acai","Aleppo pepper","Anjou pear","Baby Pepper","Bartlett pear","Big Beef tomato","Bing cherry","Black cherry"]},
