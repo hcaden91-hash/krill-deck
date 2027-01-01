@@ -1,4 +1,13 @@
 {
+"2027-01-01": [
+ {"p":"Name something that’s naturally white","k":["Honduran white bat"],"d":["Aioli","Alaskan Malamute","Albino alligator","Almond","Amaryllis","Angel food cake","Apple","Arctic"]},
+ {"p":"Name something you wear on your hands, fingers, or wrists","k":["Papal ring"],"d":["A.F.0210 strap","Aamla","Aarat","Aasan mutha","Abacus ring","Abagu","Abaka wood bracelet","Abattoir glove"]},
+ {"p":"Name a food that’s served rolled up","k":["Nieuwjaarsrolletje"],"d":["Alaska roll","Angels on horseback","Apple strudel","Avocado cucumber roll","Bacon roll-ups","Bacon-wrapped chicken","Bacon-wrapped hot dog","Bacon-wrapped shrimp"]},
+ {"p":"Name one of the 50 largest countries in the world by area","k":["South Sudan"],"d":["Botswana","Central African Republic","Mauritania","Mozambique","Myanmar","Tanzania","Yemen","Zambia"]},
+ {"p":"Name a dog breed that weighs under 25 pounds (11 kg) on average","k":["Dandie Dinmont Terrier"],"d":["Affen Border Terrier","Affen Terrier","Affengriffon","Affenpoo","African Hairless Dog","Alopekis","American Corgi","American Hunt Terrier"]},
+ {"p":"Name a holiday celebrated anywhere in the world in January, February, March, or April","k":["Nyepi"],"d":["Administrative Professionals' Day","Air Force Day","All Saints' Day","American Heart Month","Anti-Valentine's Day","Arab American Heritage Month","Armed Forces Day","Ascension Day"]},
+ {"p":"Name a 3+ letter word using only the letters in “HAPPY NEW YEAR” (letters can repeat)","k":["yawp"],"d":["aaaah","aapa","ahar","ahhhh","ana","anana","ane","ann"]}
+],
 "2026-12-31": [
  {"p":"Name something invented in the last 100 years","k":["Robot jockey"],"d":["AC adapter","Accounting software","Acetaminophen","3D printer","ATM","Bluetooth","Compact disc","Credit card"]},
  {"p":"Name an animal with a one-word name ending in -er or -or","k":["Hoodwinker"],"d":["Ablator","Absurdaster","Acanthospirifer","Acceptor","Achillobator","Acinetaster","Acrogaster","Acrosaster"]},
