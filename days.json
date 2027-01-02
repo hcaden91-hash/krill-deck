@@ -1,4 +1,13 @@
 {
+"2027-01-02": [
+ {"p":"Name something you can ride that doesn’t have a motor","k":["Wok sled"],"d":["A-Class catamaran","Air mattress","Alpine slide","Baby carrier","Balance bike","Bandwagon","Barrel wave","Bicycle trailer"]},
+ {"p":"Name a problem people have with their hair or skin","k":["Fiddler's neck"],"d":["Abacavir hypersensitivity","ABCD syndrome","Abdominal baldness","Aberrant basal cell carcinoma","Aberrant Mongolian spot","Abietic acid dermatitis","Ablepharon macrostomia syndrome","Abortive pityriasis rosea"]},
+ {"p":"Name a one-word animal that starts with a vowel","k":["Olm"],"d":["Aachenaspis","Aafrita","Aalster","Aama","Aaptoryctes","Aardonyx","Aatocrinus","Aawa"]},
+ {"p":"Name a TV show that’s still running (including shows between seasons, 1,000+ IMDb votes)","k":["Old Enough!"],"d":["A Certain Scientific Railgun","A Haunting","A mi kis falunk","A Shop for Killers","A Woman of Substance","Aashram","Abar Proloy","Ace of Diamond"]},
+ {"p":"Name a piece of sports equipment that isn’t a ball (no esports or board games)","k":["Baseball rubbing mud"],"d":["Adjustable dumbbells","Air bike","Air hockey table","Air rifle","Ammunition","Arcade basketball machine","Archery set","Arm guard"]},
+ {"p":"Name a city with a three-syllable name (10,000+ residents)","k":["Hartlepool"],"d":["A Guarda","A Kung Ngam","A Yun Pa","A'ershan","Aabenraa","Aalanden","Aalital","Aarughat"]},
+ {"p":"Name a musical instrument you don’t blow into to play","k":["Great Stalacpipe Organ"],"d":["Acoustic bass guitar","Aeolian harp","Air horn","Angklung","Appalachian dulcimer","Baby grand piano","Bajo sexto","Bandura"]}
+],
 "2027-01-01": [
  {"p":"Name something that’s naturally white","k":["Honduran white bat"],"d":["Aioli","Alaskan Malamute","Albino alligator","Almond","Amaryllis","Angel food cake","Apple","Arctic"]},
  {"p":"Name something you wear on your hands, fingers, or wrists","k":["Papal ring"],"d":["A.F.0210 strap","Aamla","Aarat","Aasan mutha","Abacus ring","Abagu","Abaka wood bracelet","Abattoir glove"]},
